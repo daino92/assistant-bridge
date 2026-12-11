@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `assistant-bridge/chat-ui`: an optional ready React chat (`AssistantChat`) with streaming,
+  host actions with approval, host commands, a floating or inline layout, light and dark
+  `colorScheme`, an `accentColor` (or `--ab-accent`) brand color and Markdown messages.
+  Styles are in `assistant-bridge/chat-ui/styles.css`.
+- `useChatSession` for the same conversation loop with your own UI.
+- Backend adapters `httpSseBackend` (JSON `POST`, Server-Sent Events) and `mockBackend`.
+
+### Changed
+
+- New dependency `react-markdown`, used only by `/chat-ui`.
+- `sideEffects` lists `**/*.css`, so bundlers keep the chat stylesheet import.
+
 ## [1.0.0-rc.2] - 2026-11-25
 
 ### Changed

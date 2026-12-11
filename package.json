@@ -2,7 +2,9 @@
   "name": "assistant-bridge",
   "version": "1.0.0-rc.2",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -20,6 +22,11 @@
       "types": "./dist/chat/react.d.ts",
       "default": "./dist/chat/react.js"
     },
+    "./chat-ui": {
+      "types": "./dist/chat-ui/index.d.ts",
+      "default": "./dist/chat-ui/index.js"
+    },
+    "./chat-ui/styles.css": "./dist/chat-ui/styles.css",
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "default": "./dist/testing/index.js"
@@ -34,14 +41,15 @@
     }
   },
   "scripts": {
-    "build": "node -e \"for (const p of ['dist','node_modules/.tmp/tsconfig.tsbuildinfo']) require('node:fs').rmSync(p,{recursive:true,force:true})\" && tsc6 -p tsconfig.build.json && node scripts/resolve-build-aliases.mjs",
+    "build": "node -e \"for (const p of ['dist','node_modules/.tmp/tsconfig.tsbuildinfo']) require('node:fs').rmSync(p,{recursive:true,force:true})\" && tsc6 -p tsconfig.build.json && node scripts/resolve-build-aliases.mjs && node -e \"require('node:fs').copyFileSync('src/chat-ui/styles.css','dist/chat-ui/styles.css')\"",
     "test": "vitest run",
     "typecheck": "tsc6 -p tsconfig.tests.json",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepack": "pnpm run build",
-    "package:check": "node scripts/check-package.mjs"
+    "package:check": "node scripts/check-package.mjs",
+    "dev:chat": "vite --config playground/vite.config.ts"
   },
   "peerDependencies": {
     "react": "^19.3.0"
@@ -75,6 +83,7 @@
     }
   },
   "dependencies": {
+    "react-markdown": "^10.1.0",
     "zod": "^4.6.6"
   },
   "description": "Typed communication contracts and runtime between a host application and an AI assistant, with optional React and MessagePort adapters.",

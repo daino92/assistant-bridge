@@ -157,7 +157,7 @@ try {
     'adapters',
     Object.entries(MANIFEST.peerDependencies).map(([name, range]) => `${name}@${range}`),
     `
-    for (const entry of ['react', 'chat', 'chat/react', 'transports/message-port']) {
+    for (const entry of ['react', 'chat', 'chat/react', 'chat-ui', 'transports/message-port']) {
       await import(${packageName} + '/' + entry);
       console.log(entry + ' import OK');
     }
@@ -171,7 +171,9 @@ try {
     `
     import { AssistantHost, useAssistantHost } from ${JSON.stringify(`${MANIFEST.name}/react`)};
     import { useAssistantIntegration } from ${JSON.stringify(`${MANIFEST.name}/chat/react`)};
-    console.log(AssistantHost, useAssistantHost, useAssistantIntegration);
+    import { AssistantChat } from ${JSON.stringify(`${MANIFEST.name}/chat-ui`)};
+    import ${JSON.stringify(`${MANIFEST.name}/chat-ui/styles.css`)};
+    console.log(AssistantHost, useAssistantHost, useAssistantIntegration, AssistantChat);
   `,
   );
 

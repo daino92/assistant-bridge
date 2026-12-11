@@ -2,7 +2,7 @@
 
 A framework-agnostic integration layer between a host application and an AI assistant. The host defines which actions the assistant can request, publishes application context and sends commands back to the assistant.
 
-The SDK supplies the communication contracts and execution boundary. The host loads and mounts the chat, whether it is a local component, a remote module or a separate window. The host owns its routes, state, UI and action handlers; the assistant owns conversations and rendering; the backend owns model calls. This package does not include an assistant UI or backend.
+The SDK supplies the communication contracts and execution boundary. The host loads and mounts the chat, whether it is a local component, a remote module or a separate window. The host owns its routes, state, UI and action handlers; the assistant owns conversations and rendering; the backend owns model calls. The core entries include no UI and no backend; `assistant-bridge/chat-ui` is an optional ready React chat.
 
 > **Beta:** the public API may change before the first stable release; see [API stability](docs/stability.md).
 
@@ -22,6 +22,7 @@ Zod is installed with the package. Add `zod` to your own dependencies only when 
 | `/contracts`               | None (Zod only; no runtime)  |
 | `/testing`                 | None                         |
 | `/react`                   | `react@^19.3.0`              |
+| `/chat-ui`                 | `react@^19.3.0`              |
 | `/transports/message-port` | None                         |
 
 React applications also supply their renderer, such as React DOM.
@@ -134,6 +135,7 @@ Use these only when `AssistantHost` or `useAssistantIntegration` does not fit, f
 
 - [Host quick start](docs/quick-start.md): a React host with `AssistantHost`
 - [Chat quick start](docs/chat-quick-start.md): the chat side of the connection
+- [Ready chat UI](docs/chat-ui.md): `AssistantChat` from `/chat-ui`, backend adapters and theming
 - [Existing chat](docs/existing-chat.md): adapting a chat that has its own backend protocol
 - [Testing a host](docs/testing.md): `connectTestAssistant` for host tests
 - [API stability](docs/stability.md): what is public and what may change

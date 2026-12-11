@@ -1,0 +1,38 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+}
+
+.page {
+  min-height: 100vh;
+  padding: 32px;
+  color: #18181b;
+  background: #fafafa;
+}
+
+.page-dark {
+  color: #ededef;
+  background: #0b0b0d;
+}
+
+h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+
+fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin: 16px 0 0;
+  padding: 12px;
+  border: 1px solid #d4d4d8;
+  border-radius: 8px;
+}
+
+.inline-slot {
+  width: 400px;
+  height: 600px;
+  margin-top: 24px;
+}
