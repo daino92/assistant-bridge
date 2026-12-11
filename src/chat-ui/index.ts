@@ -8,7 +8,13 @@ export {
   type AssistantChatProps,
   type ApprovalCardProps,
   type EmptyStateProps,
+  type HeaderProps,
+  type ComposerProps,
+  type ActionStatus,
+  type ActionStatusProps,
 } from './AssistantChat';
+
+export type { ChatMarkdownOptions } from './markdown';
 
 export { DEFAULT_CHAT_LABELS, type ChatLabels } from './labels';
 

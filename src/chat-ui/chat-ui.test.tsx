@@ -496,4 +496,100 @@ describe('AssistantChat', () => {
     expect(screen.queryByRole('button', { name: 'Open assistant' })).toBeNull();
     expect(screen.getByLabelText('Message the assistant')).toBeTruthy();
   });
+
+  it('renders custom header, composer and action status slots', async () => {
+    const backend = mockBackend({
+      delayMs: 0,
+      reply: () => [
+        { type: 'action-call', id: 'a1', name: 'x.run', input: {} },
+        { type: 'finish', reason: 'actions' },
+      ],
+    });
+
+    render(
+      <AssistantChat
+        layout="inline"
+        backend={backend}
+        avatar={<b>AV</b>}
+        components={{
+          Header: ({ labels, avatar }) => (
+            <header>
+              {avatar} custom {labels.title}
+            </header>
+          ),
+          Composer: ({ value, onChange, onSubmit, inputRef }) => (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                onSubmit();
+              }}
+            >
+              <input
+                aria-label="custom field"
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+              />
+              <textarea ref={inputRef} hidden readOnly />
+              <button type="submit">go</button>
+            </form>
+          ),
+          ActionStatus: ({ name, status }) => <li>{`${name} is ${status}`}</li>,
+        }}
+      />,
+    );
+
+    const actor = userEvent.setup();
+
+    expect(screen.getByText(/custom Assistant/).textContent).toContain('AV');
+    await actor.type(screen.getByLabelText('custom field'), 'hi');
+    await actor.click(screen.getByRole('button', { name: 'go' }));
+    expect(await screen.findByText('x.run is failed')).toBeTruthy();
+  });
+
+  it('passes markdown options and keeps raw HTML out', async () => {
+    const actor = userEvent.setup();
+
+    render(
+      <AssistantChat
+        layout="inline"
+        backend={mockBackend({ delayMs: 0, reply: () => '# Title <b>raw</b>' })}
+        markdown={{ components: { h1: ({ children }) => <p data-testid="h1">{children}</p> } }}
+      />,
+    );
+
+    await actor.type(screen.getByLabelText('Message the assistant'), 'hi{Enter}');
+    expect((await screen.findByTestId('h1')).textContent).toBe('Title raw');
+    expect(document.querySelector('.ab-chat b')).toBeNull();
+  });
+
+  it('names authors, action states and new-tab links for screen readers', async () => {
+    const actor = userEvent.setup();
+
+    const backend = mockBackend({
+      delayMs: 0,
+      reply: () => [
+        { type: 'text-delta', text: 'See [docs](https://example.com).' },
+        { type: 'action-call', id: 'a1', name: 'x.run', input: {} },
+        { type: 'finish', reason: 'actions' },
+      ],
+    });
+
+    render(<AssistantChat layout="inline" backend={backend} />);
+
+    const field = screen.getByLabelText('Message the assistant');
+
+    expect(field.getAttribute('aria-describedby')).toBeTruthy();
+    await actor.type(field, 'hi{Enter}');
+
+    const link = await screen.findByRole('link');
+
+    expect(link.textContent).toBe('docs (opens in a new tab)');
+
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(screen.getByText('hi').parentElement?.textContent).toBe('You: hi');
+    expect(screen.getByRole('list', { name: 'Actions in the app' }).textContent).toContain(
+      'x.run, Failed',
+    );
+    expect(screen.getByRole('log').getAttribute('aria-busy')).toBe('false');
+  });
 });

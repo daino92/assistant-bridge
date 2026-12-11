@@ -9,7 +9,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
-  type SubmitEvent,
+  type RefObject,
 } from 'react';
 
 import { createAssistantActionExecutor, type EmbeddedAssistantOptions } from '@/chat';
@@ -18,7 +18,7 @@ import { useAssistantIntegration } from '@/chat/react';
 
 import type { ChatBackend } from './backend';
 import { DEFAULT_CHAT_LABELS, type ChatLabels } from './labels';
-import { MessageMarkdown } from './markdown';
+import { MessageMarkdown, type ChatMarkdownOptions } from './markdown';
 import { CloseIcon, ResetIcon, SendIcon, ShieldIcon, SparkleIcon, StopIcon } from './icons';
 import { messageText, useChatSession, type ChatTurn } from './useChatSession';
 
@@ -33,6 +33,50 @@ export interface EmptyStateProps {
   labels: ChatLabels;
   suggestions: string[];
   onSuggestion: (prompt: string) => void;
+}
+
+export interface HeaderProps {
+  labels: ChatLabels;
+  /** Line under the title, if any. */
+  status?: string;
+  /** The mark before the title: the `avatar` prop or the default icon. */
+  avatar: ReactNode;
+  /** False while a reply runs. */
+  canReset: boolean;
+  /** Starts a new conversation; missing without a conversation or when `allowReset` is false. */
+  onReset?: () => void;
+  /** Closes the floating panel; missing in the inline layout. */
+  onClose?: () => void;
+}
+
+export interface ComposerProps {
+  labels: ChatLabels;
+  value: string;
+  onChange: (value: string) => void;
+  /** Sends the current value; ignored while a reply runs. */
+  onSubmit: () => void;
+  /** Stops the running reply; missing when `allowStop` is false. */
+  onStop?: () => void;
+  pending: boolean;
+  /**
+   * Attach to the text field: host commands focus and prefill it, and Enter sends from it
+   * (Shift+Enter adds a line).
+   */
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+  maxLength?: number;
+}
+
+export type ActionStatus = 'running' | 'done' | 'failed';
+
+export interface ActionStatusProps {
+  labels: ChatLabels;
+  /** The action name as the backend sent it. */
+  name: string;
+  /** Its text from `actionLabels`, or the name. */
+  label: string;
+  status: ActionStatus;
+  /** Why it failed, when the host or the user said so. */
+  error?: string;
 }
 
 export interface AssistantChatProps extends Partial<EmbeddedAssistantOptions> {
@@ -69,9 +113,17 @@ export interface AssistantChatProps extends Partial<EmbeddedAssistantOptions> {
   initialMessages?: ChatTurn[];
   /** Called with the whole conversation after every change, for example to store it. */
   onMessagesChange?: (turns: ChatTurn[]) => void;
+  /** Markdown settings for the default assistant message: components and plugins. */
+  markdown?: ChatMarkdownOptions;
+  /** Shown before the title instead of the default icon, for example an image. */
+  avatar?: ReactNode;
   components?: {
     ApprovalCard?: ComponentType<ApprovalCardProps>;
     EmptyState?: ComponentType<EmptyStateProps>;
+    Header?: ComponentType<HeaderProps>;
+    Composer?: ComponentType<ComposerProps>;
+    /** One line of the action list under a reply. */
+    ActionStatus?: ComponentType<ActionStatusProps>;
   };
   /** Most characters the message field accepts. */
   maxInputLength?: number;
@@ -104,9 +156,16 @@ const ACTION_MARK = { running: '…', done: '✓', failed: '✕' } as const;
 export const ApprovalCard = ({ preview, labels, onApprove, onReject }: ApprovalCardProps) => {
   const card = useRef<HTMLElement>(null);
 
-  // The question must not wait below the fold of a long conversation.
+  // The question must not wait below the fold of a long conversation. Keyboard users already in
+  // the chat land on the answer buttons.
   useEffect(() => {
-    card.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' });
+    const element = card.current;
+
+    element?.scrollIntoView?.({ block: 'end', behavior: 'smooth' });
+
+    if (element?.closest('.ab-chat')?.contains(document.activeElement)) {
+      element.querySelector('button')?.focus();
+    }
   }, []);
 
   return (
@@ -150,6 +209,109 @@ const DefaultEmptyState = ({ labels, suggestions, onSuggestion }: EmptyStateProp
   </div>
 );
 
+const DefaultHeader = ({ labels, status, avatar, canReset, onReset, onClose }: HeaderProps) => (
+  <header className="ab-header">
+    <span className="ab-mark" aria-hidden="true">
+      {avatar}
+    </span>
+    <div>
+      <h2>{labels.title}</h2>
+      {status && <span className="ab-status">{status}</span>}
+    </div>
+    <div className="ab-header-actions">
+      {onReset && (
+        <button
+          type="button"
+          className="ab-icon-button"
+          title={labels.newConversation}
+          aria-label={labels.newConversation}
+          onClick={onReset}
+          disabled={!canReset}
+        >
+          <ResetIcon />
+        </button>
+      )}
+      {onClose && (
+        <button
+          type="button"
+          className="ab-icon-button"
+          title={labels.close}
+          aria-label={labels.closeAssistant}
+          onClick={onClose}
+        >
+          <CloseIcon />
+        </button>
+      )}
+    </div>
+  </header>
+);
+
+const DefaultComposer = ({
+  labels,
+  value,
+  onChange,
+  onSubmit,
+  onStop,
+  pending,
+  inputRef,
+  maxLength,
+}: ComposerProps) => {
+  const hint = useId();
+
+  return (
+    <form
+      className="ab-composer"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+    >
+      <div className="ab-field">
+        <textarea
+          ref={inputRef}
+          rows={1}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={labels.placeholder}
+          aria-label={labels.messageInput}
+          aria-describedby={labels.disclaimer ? hint : undefined}
+          maxLength={maxLength}
+        />
+        {pending && onStop ? (
+          <button type="button" className="ab-send" aria-label={labels.stop} onClick={onStop}>
+            <StopIcon />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            className="ab-send"
+            aria-label={labels.send}
+            disabled={!value.trim() || pending}
+          >
+            <SendIcon />
+          </button>
+        )}
+      </div>
+      {labels.disclaimer && <small id={hint}>{labels.disclaimer}</small>}
+    </form>
+  );
+};
+
+const STATUS_LABEL = {
+  running: 'actionRunning',
+  done: 'actionDone',
+  failed: 'actionFailed',
+} as const satisfies Record<ActionStatus, keyof ChatLabels>;
+
+const DefaultActionStatus = ({ labels, label, status, error }: ActionStatusProps) => (
+  <li className={`ab-action-${status}`}>
+    <span aria-hidden="true">{ACTION_MARK[status]} </span>
+    {label}
+    <span className="ab-sr-only">, {labels[STATUS_LABEL[status]]}</span>
+    {error ? `: ${error}` : ''}
+  </li>
+);
+
 /** A ready chat connected to the host through the bridge. */
 export const AssistantChat = ({
   bridge,
@@ -170,6 +332,8 @@ export const AssistantChat = ({
   initialMessages,
   onMessagesChange,
   components = {},
+  markdown,
+  avatar,
   maxInputLength,
   onFinish,
   onError,
@@ -304,20 +468,15 @@ export const AssistantChat = ({
     log.current?.scrollTo?.({ top: log.current.scrollHeight });
   }, [session.turns, session.pending]);
 
-  const submit = useCallback(
-    (event?: SubmitEvent<HTMLFormElement>) => {
-      event?.preventDefault();
+  const submit = useCallback(() => {
+    // While a reply is running the text stays, so nothing the user typed is lost.
+    if (!draft.trim() || session.pending) {
+      return;
+    }
 
-      // While a reply is running the text stays, so nothing the user typed is lost.
-      if (!draft.trim() || session.pending) {
-        return;
-      }
-
-      session.send(draft);
-      setDraft('');
-    },
-    [draft, session],
-  );
+    session.send(draft);
+    setDraft('');
+  }, [draft, session]);
 
   const close = useCallback(() => {
     setOpen(false);
@@ -348,6 +507,9 @@ export const AssistantChat = ({
   );
 
   const Approval = components.ApprovalCard ?? ApprovalCard;
+  const Header = components.Header ?? DefaultHeader;
+  const Composer = components.Composer ?? DefaultComposer;
+  const ActionLine = components.ActionStatus ?? DefaultActionStatus;
   const confirmation = integration.confirmation;
 
   const preview = confirmation
@@ -371,46 +533,21 @@ export const AssistantChat = ({
       aria-label={labels.title}
       onKeyDown={handleKeys}
     >
-      <header className="ab-header">
-        <span className="ab-mark" aria-hidden="true">
-          <SparkleIcon />
-        </span>
-        <div>
-          <h2>{labels.title}</h2>
-          {status && <span className="ab-status">{status}</span>}
-        </div>
-        <div className="ab-header-actions">
-          {allowReset && session.turns.length > 0 && (
-            <button
-              type="button"
-              className="ab-icon-button"
-              title={labels.newConversation}
-              aria-label={labels.newConversation}
-              onClick={session.reset}
-              disabled={session.pending}
-            >
-              <ResetIcon />
-            </button>
-          )}
-          {floating && (
-            <button
-              type="button"
-              className="ab-icon-button"
-              title={labels.close}
-              aria-label={labels.closeAssistant}
-              onClick={close}
-            >
-              <CloseIcon />
-            </button>
-          )}
-        </div>
-      </header>
+      <Header
+        labels={labels}
+        status={status}
+        avatar={avatar ?? <SparkleIcon />}
+        canReset={!session.pending}
+        onReset={allowReset && session.turns.length > 0 ? session.reset : undefined}
+        onClose={floating ? close : undefined}
+      />
 
       <div
         ref={log}
         className="ab-log"
         role="log"
         aria-live="polite"
+        aria-busy={streamingText}
         aria-label={labels.conversation}
       >
         {!session.turns.length &&
@@ -443,9 +580,18 @@ export const AssistantChat = ({
                     .join(' ')}
                   role={turn.error ? 'alert' : undefined}
                 >
+                  <span className="ab-sr-only">
+                    {turn.role === 'user' ? labels.you : labels.assistant}:{' '}
+                  </span>
                   {turn.error ??
                     (turn.role === 'assistant'
-                      ? (renderMessage?.(turn) ?? <MessageMarkdown content={text} />)
+                      ? (renderMessage?.(turn) ?? (
+                          <MessageMarkdown
+                            content={text}
+                            options={markdown}
+                            newTabLabel={labels.opensInNewTab}
+                          />
+                        ))
                       : text)}
                   {turn.stopped && <em className="ab-stopped">{labels.stopped}</em>}
                 </div>
@@ -465,10 +611,14 @@ export const AssistantChat = ({
                         : 'failed';
 
                     return (
-                      <li key={call.id} className={`ab-action-${status}`}>
-                        {ACTION_MARK[status]} {actionLabels[call.name] ?? call.name}
-                        {result && !result.ok ? `: ${result.error}` : ''}
-                      </li>
+                      <ActionLine
+                        key={call.id}
+                        labels={labels}
+                        name={call.name}
+                        label={actionLabels[call.name] ?? call.name}
+                        status={status}
+                        error={result && !result.ok ? result.error : undefined}
+                      />
                     );
                   })}
                 </ul>
@@ -490,47 +640,28 @@ export const AssistantChat = ({
           />
         )}
         {session.pending && !confirmation && !streamingText && (
-          <div className="ab-thinking" role="status" aria-label={labels.thinking}>
-            <span />
-            <span />
-            <span />
+          <div className="ab-thinking" role="status">
+            <span aria-hidden="true" />
+            <span aria-hidden="true" />
+            <span aria-hidden="true" />
+            <span className="ab-sr-only">{labels.thinking}</span>
           </div>
         )}
       </div>
 
-      <form className="ab-composer" onSubmit={submit}>
-        <div className="ab-field">
-          <textarea
-            ref={input}
-            rows={1}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder={labels.placeholder}
-            aria-label={labels.messageInput}
-            maxLength={maxInputLength}
-          />
-          {session.pending && allowStop ? (
-            <button
-              type="button"
-              className="ab-send"
-              aria-label={labels.stop}
-              onClick={session.stop}
-            >
-              <StopIcon />
-            </button>
-          ) : (
-            <button
-              type="submit"
-              className="ab-send"
-              aria-label={labels.send}
-              disabled={!draft.trim() || session.pending}
-            >
-              <SendIcon />
-            </button>
-          )}
-        </div>
-        {labels.disclaimer && <small>{labels.disclaimer}</small>}
-      </form>
+      <Composer
+        labels={labels}
+        value={draft}
+        onChange={setDraft}
+        onSubmit={submit}
+        onStop={allowStop ? session.stop : undefined}
+        pending={session.pending}
+        inputRef={input}
+        maxLength={maxInputLength}
+      />
+      <div className="ab-sr-only" role="status">
+        {preview ? labels.approvalNeeded : ''}
+      </div>
     </aside>
   );
 

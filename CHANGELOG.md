@@ -18,6 +18,11 @@
   `maxInputLength`; floating `position` and `launcher={false}`.
 - Theme tokens `--ab-font-size`, `--ab-surface`, `--ab-bubble-user`, `--ab-bubble-user-text`,
   `--ab-panel-width`, `--ab-panel-height` and `--ab-offset`.
+- Slots `components.Header`, `components.Composer` and `components.ActionStatus`, `markdown`
+  options for react-markdown, and `avatar`.
+- Accessibility: hidden message authors, action states in words, announced approvals with
+  focus on their buttons, new-tab notes on links, `aria-busy` while streaming, AA contrast for
+  small text, and forced-colors support. New `labels` keys for all of them.
 
 ### Changed
 

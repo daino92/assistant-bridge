@@ -20,6 +20,17 @@ export interface ChatLabels {
   reject: string;
   approval: string;
   actions: string;
+  /** Screen-reader prefix of the user's messages. */
+  you: string;
+  /** Screen-reader prefix of assistant messages. */
+  assistant: string;
+  actionRunning: string;
+  actionDone: string;
+  actionFailed: string;
+  /** Screen-reader note after links that open in a new tab. */
+  opensInNewTab: string;
+  /** Announced when an approval is needed. */
+  approvalNeeded: string;
 }
 
 export const DEFAULT_CHAT_LABELS: ChatLabels = {
@@ -42,4 +53,11 @@ export const DEFAULT_CHAT_LABELS: ChatLabels = {
   reject: 'No',
   approval: 'Action approval',
   actions: 'Actions in the app',
+  you: 'You',
+  assistant: 'Assistant',
+  actionRunning: 'Running',
+  actionDone: 'Done',
+  actionFailed: 'Failed',
+  opensInNewTab: '(opens in a new tab)',
+  approvalNeeded: 'Your approval is needed',
 };

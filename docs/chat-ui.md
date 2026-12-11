@@ -143,7 +143,7 @@ Options of `httpBackend`: `url` (string or function), `headers` (object or async
 | Floating  | `position` (`bottom-right` · `bottom-left`), `launcher={false}` to open the panel only from your own UI or bridge commands                                                     |
 | Labels    | `labels`: every visible string and accessible name, for example `{ title: 'Βοηθός', placeholder: 'Ρώτα…' }`; missing keys keep `DEFAULT_CHAT_LABELS`                           |
 | Theme     | `colorScheme`, one brand color and a few sizes; see below                                                                                                                      |
-| Slots     | `renderMessage` for assistant messages, `renderData` for `data` parts, `components.ApprovalCard`, `components.EmptyState`                                                      |
+| Slots     | `renderMessage`, `renderData`, `markdown`, `avatar`, and `components`: `Header`, `Composer`, `ActionStatus`, `ApprovalCard`, `EmptyState`; see below                           |
 | History   | `initialMessages` and `onMessagesChange` to keep the conversation, for example in `sessionStorage`                                                                             |
 | Headless  | `useChatSession({ backend, getContext, executeAction, initialMessages, onMessagesChange, onFinish, onError })` with your own UI                                                |
 
@@ -153,6 +153,24 @@ Options of `httpBackend`: `url` (string or function), `headers` (object or async
 - `onFinish(turn)` runs once a reply ends without an error, a stopped reply included. `onError(error, turn)` runs once a reply fails, for example to log it or show a toast.
 - `allowReset={false}` hides the new-conversation button; `allowStop={false}` hides Stop, so a reply always runs to its end.
 - `maxInputLength` limits the characters the message field accepts.
+
+### Slots
+
+Each slot replaces one part and receives what the default uses (`HeaderProps`, `ComposerProps`, `ActionStatusProps`, `ApprovalCardProps`, `EmptyStateProps`). A custom `Composer` attaches `inputRef` to its text field, so host commands can focus and prefill it and Enter sends.
+
+- `markdown={{ components, remarkPlugins, rehypePlugins }}` goes to react-markdown for the default assistant message, for example `remark-gfm` or a code highlighter. Raw HTML stays off; your `components` replace the defaults for the same tag, including `img` and `a`.
+- `avatar` replaces the icon before the title.
+
+### Accessibility
+
+- The conversation is a polite live region; it is `aria-busy` while a reply streams, so screen readers read the reply once rather than every piece.
+- Each message starts with a hidden author (`labels.you`, `labels.assistant`); action lines say their state in words (`labels.actionRunning`, `actionDone`, `actionFailed`), not only with marks.
+- An approval request is announced (`labels.approvalNeeded`), and keyboard focus inside the chat moves to its buttons.
+- Links say they open in a new tab (`labels.opensInNewTab`); the disclaimer describes the message field.
+- Escape closes the floating panel and returns focus to the launcher or to where it was; a closed panel is `inert`.
+- Text meets WCAG AA contrast in both schemes; `prefers-reduced-motion` and forced colors are respected.
+
+Every accessible name is a `labels` key, so translating `labels` translates them too.
 
 ### Theme
 
