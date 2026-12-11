@@ -1,12 +1,4 @@
-import {
-  StrictMode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from 'react';
+import { StrictMode, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import { z } from 'zod';
 
@@ -15,7 +7,8 @@ import { connectEmbeddedAssistant } from '@/connections';
 import { createIntegration } from '@/create-host-integration';
 
 import { toCode } from './code';
-import { DEFAULTS, readUrl, writeUrl, type PlaygroundConfig } from './config';
+import { Color, Group, Range, Segmented, Switch, Text, type Setter } from './controls';
+import { DEFAULTS, readUrl, writeUrl } from './config';
 import { createMockBackend, SCENARIOS } from './mock';
 import {
   DEMO_MARKDOWN,
@@ -54,123 +47,6 @@ const saved = (): ChatTurn[] | undefined => {
     return undefined;
   }
 };
-
-type Setter = <K extends keyof PlaygroundConfig>(key: K, value: PlaygroundConfig[K]) => void;
-
-interface FieldProps<K extends keyof PlaygroundConfig> {
-  name: K;
-  config: PlaygroundConfig;
-  set: Setter;
-  label?: string;
-}
-
-const Check = ({ name, config, set, label }: FieldProps<keyof PlaygroundConfig>) => (
-  <label className="control control-check">
-    <input
-      type="checkbox"
-      checked={Boolean(config[name])}
-      onChange={(event) => set(name, event.target.checked as never)}
-    />
-    {label ?? name}
-  </label>
-);
-
-const Choice = ({
-  name,
-  config,
-  set,
-  label,
-  options,
-}: FieldProps<keyof PlaygroundConfig> & { options: readonly string[] }) => (
-  <label className="control">
-    <span>{label ?? name}</span>
-    <select
-      value={String(config[name])}
-      onChange={(event) => set(name, event.target.value as never)}
-    >
-      {options.map((option) => (
-        <option key={option}>{option}</option>
-      ))}
-    </select>
-  </label>
-);
-
-const Range = ({
-  name,
-  config,
-  set,
-  label,
-  min,
-  max,
-  step = 1,
-  unit = 'px',
-}: FieldProps<keyof PlaygroundConfig> & {
-  min: number;
-  max: number;
-  step?: number;
-  unit?: string;
-}) => (
-  <label className="control">
-    <span>
-      {label ?? name} <output>{`${config[name]}${unit}`}</output>
-    </span>
-    <input
-      type="range"
-      min={min}
-      max={max}
-      step={step}
-      value={Number(config[name])}
-      onChange={(event) => set(name, Number(event.target.value) as never)}
-    />
-  </label>
-);
-
-/** A color, or empty for the default. */
-const Color = ({ name, config, set, label }: FieldProps<keyof PlaygroundConfig>) => {
-  const value = String(config[name]);
-
-  return (
-    <label className="control control-color">
-      <span>{label ?? name}</span>
-      <input
-        type="color"
-        value={value || '#ffffff'}
-        onChange={(event) => set(name, event.target.value as never)}
-      />
-      {value && DEFAULTS[name] !== value && (
-        <button type="button" onClick={() => set(name, DEFAULTS[name])}>
-          reset
-        </button>
-      )}
-    </label>
-  );
-};
-
-const Text = ({ name, config, set, label }: FieldProps<keyof PlaygroundConfig>) => (
-  <label className="control">
-    <span>{label ?? name}</span>
-    <input
-      type={typeof DEFAULTS[name] === 'number' ? 'number' : 'text'}
-      value={String(config[name] || '')}
-      placeholder="default"
-      onChange={(event) =>
-        set(
-          name,
-          (typeof DEFAULTS[name] === 'number'
-            ? Number(event.target.value)
-            : event.target.value) as never,
-        )
-      }
-    />
-  </label>
-);
-
-const Group = ({ title, children }: { title: string; children: ReactNode }) => (
-  <details className="group" open>
-    <summary>{title}</summary>
-    <div className="group-body">{children}</div>
-  </details>
-);
 
 interface LogEntry {
   id: number;
@@ -276,141 +152,215 @@ const Playground = () => {
   return (
     <div className={`playground${dark ? ' playground-dark' : ''}`}>
       <aside className="sidebar">
-        <header>
-          <h1>chat-ui playground</h1>
-          <p>Dev only. Every setting is kept in the URL.</p>
+        <header className="sidebar-head">
+          <div>
+            <h1>chat-ui playground</h1>
+            <p>Settings live in the URL</p>
+          </div>
           <div className="row">
-            <button type="button" onClick={() => setConfig(DEFAULTS)}>
-              Reset settings
+            <button type="button" className="ghost" onClick={() => setConfig(DEFAULTS)}>
+              Reset all
             </button>
             <button
               type="button"
+              className="ghost"
               onClick={() => {
                 sessionStorage.removeItem(STORAGE_KEY);
                 setMount((value) => value + 1);
               }}
             >
-              Clear conversation
+              Clear chat
             </button>
           </div>
         </header>
 
-        <Group title="Layout">
-          <Choice {...field} name="layout" options={['floating', 'inline']} />
-          {config.layout === 'floating' ? (
-            <>
-              <Choice {...field} name="position" options={['bottom-right', 'bottom-left']} />
-              <Check {...field} name="launcher" />
-              <Check {...field} name="defaultOpen" />
-            </>
-          ) : (
-            <>
-              <Range {...field} name="inlineWidth" label="container width" min={280} max={720} />
-              <Range {...field} name="inlineHeight" label="container height" min={320} max={900} />
-            </>
-          )}
-        </Group>
-
-        <Group title="Theme">
-          <Choice {...field} name="colorScheme" options={['light', 'dark', 'auto']} />
-          <Color {...field} name="accent" label="accentColor" />
-          <Range {...field} name="radius" label="--ab-radius" min={0} max={28} />
-          <Range {...field} name="fontSize" label="--ab-font-size" min={11} max={18} step={0.5} />
-          {config.layout === 'floating' && (
-            <>
-              <Range {...field} name="panelWidth" label="--ab-panel-width" min={300} max={640} />
-              <Range {...field} name="panelHeight" label="--ab-panel-height" min={360} max={900} />
-              <Range {...field} name="offset" label="--ab-offset" min={0} max={64} />
-            </>
-          )}
-          <Color {...field} name="surface" label="--ab-surface" />
-          <Color {...field} name="bubbleUser" label="--ab-bubble-user" />
-          <Color {...field} name="success" label="--ab-success" />
-        </Group>
-
-        <Group title="Behaviour">
-          <Check {...field} name="allowReset" />
-          <Check {...field} name="allowStop" />
-          <Check {...field} name="autoApprove" label="autoApprove cms.publishEntry" />
-          <Check {...field} name="suggestions" />
-          <Text {...field} name="maxInputLength" />
-        </Group>
-
-        <Group title="Texts">
-          <Choice {...field} name="lang" label="labels" options={['en', 'el']} />
-          <Text {...field} name="title" label="labels.title" />
-          <Text {...field} name="subtitle" />
-        </Group>
-
-        <Group title="Slots">
-          <Check {...field} name="header" label="components.Header" />
-          <Check {...field} name="composer" label="components.Composer" />
-          <Check {...field} name="actionStatus" label="components.ActionStatus" />
-          <Check {...field} name="emptyState" label="components.EmptyState" />
-          <Check {...field} name="avatar" />
-          <Check {...field} name="renderData" label="renderData (sources)" />
-          <Check {...field} name="markdownComponents" label="markdown components" />
-        </Group>
-
-        <Group title="Mock server">
-          <Range {...field} name="delayMs" label="delay per word" min={0} max={200} unit="ms" />
-          <div className="row">
-            {SCENARIOS.map(([label, prompt]) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() => void integration.assistantCommands.askAbout(prompt)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </Group>
-
-        <Group title="Host commands">
-          <div className="row">
-            <button type="button" onClick={() => void integration.assistantCommands.open()}>
-              open
-            </button>
-            <button type="button" onClick={() => void integration.assistantCommands.close()}>
-              close
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                void integration.assistantCommands.prefillAndOpen('Hello from the host')
-              }
-            >
-              prefillAndOpen
-            </button>
-          </div>
-        </Group>
-
-        <Group title="Events">
-          <ol className="events">
-            {log.map((entry) => (
-              <li key={entry.id}>
-                <code>{entry.name}</code> {entry.detail}
-              </li>
-            ))}
-            {!log.length && <li className="muted">Nothing yet</li>}
-          </ol>
-        </Group>
-
-        <Group title="Code">
-          <pre className="code">{code}</pre>
-          <button
-            type="button"
-            onClick={() => {
-              void navigator.clipboard.writeText(code).then(() => {
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              });
-            }}
+        <div className="sidebar-body">
+          <Group
+            title="Layout"
+            config={config}
+            keys={['layout', 'position', 'launcher', 'defaultOpen', 'inlineWidth', 'inlineHeight']}
           >
-            {copied ? 'Copied' : 'Copy'}
-          </button>
-        </Group>
+            <Segmented {...field} name="layout" options={['floating', 'inline']} />
+            {config.layout === 'floating' ? (
+              <>
+                <Segmented {...field} name="position" options={['bottom-right', 'bottom-left']} />
+                <Switch
+                  {...field}
+                  name="launcher"
+                  hint="Without it, open the chat with host commands"
+                />
+                <Switch {...field} name="defaultOpen" />
+              </>
+            ) : (
+              <>
+                <Range {...field} name="inlineWidth" label="container width" min={280} max={720} />
+                <Range
+                  {...field}
+                  name="inlineHeight"
+                  label="container height"
+                  min={320}
+                  max={900}
+                />
+              </>
+            )}
+          </Group>
+
+          <Group
+            title="Theme"
+            config={config}
+            keys={[
+              'colorScheme',
+              'accent',
+              'radius',
+              'fontSize',
+              'panelWidth',
+              'panelHeight',
+              'offset',
+              'surface',
+              'bubbleUser',
+              'success',
+            ]}
+          >
+            <Segmented {...field} name="colorScheme" options={['light', 'dark', 'auto']} />
+            <div className="grid-2">
+              <Color {...field} name="accent" label="accentColor" />
+              <Color {...field} name="success" label="--ab-success" />
+              <Color {...field} name="surface" label="--ab-surface" />
+              <Color {...field} name="bubbleUser" label="--ab-bubble-user" />
+            </div>
+            <Range {...field} name="radius" label="--ab-radius" min={0} max={28} />
+            <Range {...field} name="fontSize" label="--ab-font-size" min={11} max={18} step={0.5} />
+            {config.layout === 'floating' && (
+              <>
+                <Range {...field} name="panelWidth" label="--ab-panel-width" min={300} max={640} />
+                <Range
+                  {...field}
+                  name="panelHeight"
+                  label="--ab-panel-height"
+                  min={360}
+                  max={900}
+                />
+                <Range {...field} name="offset" label="--ab-offset" min={0} max={64} />
+              </>
+            )}
+          </Group>
+
+          <Group
+            title="Behaviour"
+            config={config}
+            keys={['allowReset', 'allowStop', 'autoApprove', 'suggestions', 'maxInputLength']}
+          >
+            <Switch {...field} name="allowReset" />
+            <Switch {...field} name="allowStop" />
+            <Switch
+              {...field}
+              name="autoApprove"
+              hint="Runs cms.publishEntry without the approval card"
+            />
+            <Switch {...field} name="suggestions" />
+            <Text {...field} name="maxInputLength" placeholder="no limit" />
+          </Group>
+
+          <Group title="Texts" config={config} keys={['lang', 'title', 'subtitle']}>
+            <Segmented {...field} name="lang" label="labels" options={['en', 'el']} />
+            <Text {...field} name="title" label="labels.title" />
+            <Text {...field} name="subtitle" placeholder="host page title" />
+          </Group>
+
+          <Group
+            title="Slots"
+            config={config}
+            keys={[
+              'header',
+              'composer',
+              'actionStatus',
+              'emptyState',
+              'avatar',
+              'renderData',
+              'markdownComponents',
+            ]}
+          >
+            <Switch {...field} name="header" label="components.Header" />
+            <Switch {...field} name="composer" label="components.Composer" />
+            <Switch {...field} name="actionStatus" label="components.ActionStatus" />
+            <Switch {...field} name="emptyState" label="components.EmptyState" />
+            <Switch {...field} name="avatar" />
+            <Switch {...field} name="renderData" label="renderData (sources)" />
+            <Switch {...field} name="markdownComponents" label="markdown components" />
+          </Group>
+
+          <Group title="Try it" config={config} keys={['delayMs']}>
+            <Range
+              {...field}
+              name="delayMs"
+              label="mock delay per word"
+              min={0}
+              max={200}
+              unit="ms"
+            />
+            <div className="chips">
+              {SCENARIOS.map(([label, prompt]) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => void integration.assistantCommands.askAbout(prompt)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="chips">
+              <button type="button" onClick={() => void integration.assistantCommands.open()}>
+                open()
+              </button>
+              <button type="button" onClick={() => void integration.assistantCommands.close()}>
+                close()
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void integration.assistantCommands.prefillAndOpen('Hello from the host')
+                }
+              >
+                prefillAndOpen()
+              </button>
+            </div>
+          </Group>
+
+          <Group title="Events" open={false}>
+            <ol className="events">
+              {log.map((entry) => (
+                <li key={entry.id}>
+                  <code>{entry.name}</code> {entry.detail}
+                </li>
+              ))}
+              {!log.length && <li className="muted">Nothing yet</li>}
+            </ol>
+            {!!log.length && (
+              <button type="button" className="ghost" onClick={() => setLog([])}>
+                Clear
+              </button>
+            )}
+          </Group>
+
+          <Group title="Code" open={false}>
+            <div className="code-box">
+              <pre className="code">{code}</pre>
+              <button
+                type="button"
+                className="copy"
+                onClick={() => {
+                  void navigator.clipboard.writeText(code).then(() => {
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1500);
+                  });
+                }}
+              >
+                {copied ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+          </Group>
+        </div>
       </aside>
 
       <main className="stage" style={tokens}>
