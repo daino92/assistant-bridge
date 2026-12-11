@@ -11,7 +11,7 @@ For the host side, see the [host quick start](quick-start.md). For a chat that a
 ## 1. Install
 
 ```bash
-pnpm add assistant-bridge@beta
+pnpm add assistant-bridge
 ```
 
 `/react` requires `react@^19.3.0`.

@@ -11,7 +11,7 @@ For an existing chat app, see [the integration guide](docs/existing-chat.md) and
 ## Installation
 
 ```bash
-pnpm add assistant-bridge@beta
+pnpm add assistant-bridge
 ```
 
 Zod is installed with the package. Add `zod` to your own dependencies only when your code defines action schemas.
