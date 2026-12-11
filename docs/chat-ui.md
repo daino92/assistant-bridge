@@ -4,6 +4,38 @@
 
 The core entries stay headless: nothing loads UI code unless you import `/chat-ui`.
 
+## Quick start
+
+1. Install the package. React 19 is a peer dependency of `/chat-ui`:
+
+   ```bash
+   pnpm add assistant-bridge react react-dom
+   ```
+
+2. Load the styles once, for example in your app entry:
+
+   ```ts
+   import 'assistant-bridge/chat-ui/styles.css';
+   ```
+
+3. Mount the chat. `mockBackend` answers without a server, so you can see it work first:
+
+   ```tsx
+   import { AssistantChat, mockBackend } from 'assistant-bridge/chat-ui';
+
+   export const App = () => <AssistantChat backend={mockBackend()} defaultOpen />;
+   ```
+
+4. Point it at your server with `httpBackend` (see [Answer from your server](#2-answer-from-your-server)) and pass `bridge` and `onReady` to connect it to the host.
+
+To try every prop live, run the playground from a checkout of this repository:
+
+```bash
+pnpm install && pnpm dev:chat
+```
+
+All settings of the playground are kept in its URL, and its Code section shows the JSX for the current setup.
+
 ## 1. Mount the chat
 
 ```tsx
@@ -251,6 +283,87 @@ Messages are plain JSON. Store them and pass them back:
 ```
 
 A reply that was still streaming is restored as stopped.
+
+## Props reference
+
+Every prop of `AssistantChat` is optional except `backend`.
+
+### Connection
+
+| Prop      | Type                            | Default | What it does                                                        |
+| --------- | ------------------------------- | ------- | ------------------------------------------------------------------- |
+| `backend` | `ChatBackend`                   | —       | Where replies come from: `httpBackend(...)` or `mockBackend(...)`   |
+| `bridge`  | from `EmbeddedAssistantOptions` | —       | The host bridge; without it the chat has no host context or actions |
+| `onReady` | from `EmbeddedAssistantOptions` | —       | Tells the host the chat is ready for commands                       |
+
+### Layout
+
+| Prop           | Type                              | Default          | What it does                                                               |
+| -------------- | --------------------------------- | ---------------- | -------------------------------------------------------------------------- |
+| `layout`       | `'floating' \| 'inline'`          | `'floating'`     | A launcher bubble and a panel, or a chat that fills its container          |
+| `position`     | `'bottom-right' \| 'bottom-left'` | `'bottom-right'` | Floating only: the corner of the launcher and panel                        |
+| `launcher`     | `boolean`                         | `true`           | Floating only: shows the launcher; without it open with `open` or commands |
+| `open`         | `boolean`                         | —                | Floating only: open state, controlled                                      |
+| `defaultOpen`  | `boolean`                         | `false`          | Floating only: initial open state, uncontrolled                            |
+| `onOpenChange` | `(open: boolean) => void`         | —                | Called when the panel opens or closes                                      |
+| `className`    | `string`                          | —                | Added to the chat element                                                  |
+
+### Theme
+
+| Prop          | Type                          | Default   | What it does                        |
+| ------------- | ----------------------------- | --------- | ----------------------------------- |
+| `colorScheme` | `'light' \| 'dark' \| 'auto'` | `'light'` | `auto` follows the operating system |
+| `accentColor` | `string`                      | `#2563eb` | Brand color; same as `--ab-accent`  |
+
+More is set with the [CSS tokens](#theme).
+
+### Texts
+
+| Prop           | Type                     | Default               | What it does                                |
+| -------------- | ------------------------ | --------------------- | ------------------------------------------- |
+| `labels`       | `Partial<ChatLabels>`    | `DEFAULT_CHAT_LABELS` | Every visible string and accessible name    |
+| `subtitle`     | `string`                 | the host page title   | The line under the title                    |
+| `suggestions`  | `string[]`               | `[]`                  | Prompts shown in an empty conversation      |
+| `actionLabels` | `Record<string, string>` | the action name       | Text of each host action in the action list |
+
+### Behaviour
+
+| Prop             | Type                                                    | Default | What it does                                           |
+| ---------------- | ------------------------------------------------------- | ------- | ------------------------------------------------------ |
+| `autoApprove`    | `string[] \| (name: string, input: unknown) => boolean` | —       | Runs these protected actions without the approval card |
+| `allowReset`     | `boolean`                                               | `true`  | Shows the new-conversation button                      |
+| `allowStop`      | `boolean`                                               | `true`  | Shows Stop while a reply runs                          |
+| `maxInputLength` | `number`                                                | —       | Most characters the message field accepts              |
+| `onFinish`       | `(turn: ChatTurn) => void`                              | —       | A reply ended without an error, a stopped one included |
+| `onError`        | `(error: string, turn: ChatTurn) => void`               | —       | A reply ended with an error                            |
+
+### Rendering
+
+| Prop                      | Type                                                     | Default        | What it does                                    |
+| ------------------------- | -------------------------------------------------------- | -------------- | ----------------------------------------------- |
+| `renderMessage`           | `(turn: ChatTurn) => ReactNode`                          | Markdown       | Renders an assistant message                    |
+| `renderData`              | `Record<string, (values: unknown[], turn) => ReactNode>` | `{}`           | Renders `data` parts by name, grouped per reply |
+| `markdown`                | `ChatMarkdownOptions`                                    | —              | `components`, `remarkPlugins`, `rehypePlugins`  |
+| `avatar`                  | `ReactNode`                                              | an icon        | Shown before the title                          |
+| `components.Header`       | `ComponentType<HeaderProps>`                             | built in       | Title row with reset and close                  |
+| `components.Composer`     | `ComponentType<ComposerProps>`                           | built in       | Message field with send and stop                |
+| `components.ActionStatus` | `ComponentType<ActionStatusProps>`                       | built in       | One line of the action list                     |
+| `components.ApprovalCard` | `ComponentType<ApprovalCardProps>`                       | `ApprovalCard` | Yes or no for a protected action                |
+| `components.EmptyState`   | `ComponentType<EmptyStateProps>`                         | built in       | Shown before the first message                  |
+
+### History
+
+| Prop               | Type                          | Default | What it does                                           |
+| ------------------ | ----------------------------- | ------- | ------------------------------------------------------ |
+| `initialMessages`  | `ChatTurn[]`                  | —       | A conversation to start from, for example from storage |
+| `onMessagesChange` | `(turns: ChatTurn[]) => void` | —       | The whole conversation after every change              |
+
+### Backends
+
+| Function      | Options                                                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `httpBackend` | `url` (string or function), `headers` (object or async function), `body()` for extra fields, `credentials`, `fetch` |
+| `mockBackend` | `reply(request)` returning events or a string, `delayMs` per streamed word                                          |
 
 ## What is public
 
