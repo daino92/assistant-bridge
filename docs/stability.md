@@ -1,6 +1,6 @@
 # API stability
 
-`assistant-bridge` is a 1.0 release candidate (`1.0.0-rc.*`); the public API below is the intended 1.0 surface. This page says what counts as public API, and what may change.
+`assistant-bridge` 1.0 is stable; the public API below follows semantic versioning. This page says what counts as public API, and what may change.
 
 ## Public API
 
@@ -12,9 +12,12 @@ Only what the package entry points export is public:
 | `assistant-bridge/react`                   | React hosts (`AssistantHost`)                           |
 | `assistant-bridge/chat`                    | Chats without a framework                               |
 | `assistant-bridge/chat/react`              | React chats (hooks)                                     |
+| `assistant-bridge/chat-ui`                 | Ready React chat, backend adapters (`styles.css`)       |
 | `assistant-bridge/contracts`               | The wire contract: schemas, names, error codes          |
 | `assistant-bridge/testing`                 | Host tests (`connectTestAssistant`)                     |
 | `assistant-bridge/transports/message-port` | Communication over an application-supplied private port |
+
+For `/chat-ui`, also the `--ab-*` theme tokens, the `labels` keys and the chat protocol (version 1) (see [Ready chat UI](chat-ui.md#what-is-public)).
 
 Also public: the documented fields and methods of the returned objects (`HostIntegration`, `AssistantBridgeClient`, `useAssistantHost()`), the error codes and their meaning, and the wire protocol described by `PROTOCOL_VERSION`.
 
@@ -35,7 +38,7 @@ They change independently. A package release can keep the protocol, and a host a
 
 - Any beta release may change the public API. Breaking changes are marked **Breaking** in the [CHANGELOG](../CHANGELOG.md), with what to use instead.
 - Pin an exact version (`assistant-bridge@1.0.0-rc.1`, not `^`), and read the CHANGELOG before upgrading.
-- npm `latest` points at the newest beta until 1.0, so `npm install assistant-bridge` gets it. From 1.0, `latest` is the newest stable release and prereleases go to `beta`.
+- npm `latest` pointed at the newest prerelease until 1.0.
 - A protocol change that is breaking raises the protocol MAJOR in the same release, so mixed deployments fail at the handshake instead of misbehaving.
 
 ## From 1.0
@@ -47,3 +50,5 @@ Semantic versioning for the package:
 - **PATCH:** fixes that keep the public API and the protocol.
 
 Deprecated APIs stay for at least one MINOR release, marked `@deprecated` with the replacement, before they are removed in the next MAJOR.
+
+npm `latest` is the newest stable release, so `npm install assistant-bridge` gets it. Prereleases go to `beta`.

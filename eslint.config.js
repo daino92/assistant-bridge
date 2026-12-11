@@ -77,5 +77,24 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },
   },
+  {
+    // The chat UI builds only on the public API, like any other consumer.
+    files: ['src/chat-ui/**/*.{ts,tsx}'],
+    ignores: ['src/chat-ui/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^@/(?!chat$|chat/react$|contracts/public$)',
+              message:
+                'chat-ui imports only public entry points: @/chat, @/chat/react, @/contracts/public.',
+            },
+          ],
+        },
+      ],
+    },
+  },
   { files: ['apps/assistant-bff/**/*.ts'], languageOptions: { globals: globals.node } },
 );

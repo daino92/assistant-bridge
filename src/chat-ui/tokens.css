@@ -1,0 +1,90 @@
+/*
+ * assistant-bridge/chat-ui design tokens, loaded by styles.css.
+ *
+ * Public tokens, the only ones meant to be overridden:
+ *   --ab-accent           brand color: buttons, focus, user bubbles (shades are derived)
+ *   --ab-accent-contrast  text and icons on the accent (default white)
+ *   --ab-radius           corner radius of the panel (smaller radii are derived)
+ *   --ab-z-index          stacking of the floating panel and launcher
+ *   --ab-success          color of finished actions (default green)
+ *   --ab-font-size        base text size (default 13.5px); other sizes scale with it
+ *   --ab-surface          panel background (applies to light and dark)
+ *   --ab-bubble-user      background of the user's messages (default: a soft accent shade)
+ *   --ab-bubble-user-text text of the user's messages
+ *   --ab-panel-width      floating panel width (default 400px, capped to the viewport)
+ *   --ab-panel-height     floating panel height (default 640px, capped to the viewport)
+ *   --ab-offset           floating distance from the viewport edges (default 24px)
+ * Light and dark come from the colorScheme prop. Fonts are inherited from the page.
+ * Everything named --_* is internal and may change.
+ */
+:where(.ab-chat, .ab-launcher) {
+  /* Public tokens are read with a fallback, so they can be set on :root, any ancestor or the chat. */
+  --_accent: var(--ab-accent, #2563eb);
+  --_accent-contrast: var(--ab-accent-contrast, #ffffff);
+  --_r: var(--ab-radius, 16px);
+  --_fs: var(--ab-font-size, 13.5px);
+  --_offset: var(--ab-offset, 24px);
+  --_panel-width: var(--ab-panel-width, 400px);
+  --_panel-height: var(--ab-panel-height, 640px);
+
+  --_background: #fafafa;
+  --_surface: var(--ab-surface, #ffffff);
+  --_subtle: #f4f4f5;
+  --_border: #e4e4e7;
+  --_border-strong: #d4d4d8;
+  --_text: #18181b;
+  --_text-secondary: #3f3f46;
+  --_text-muted: #71717a;
+  --_text-subtle: #a1a1aa;
+  --_danger: #dc2626;
+  --_success: var(--ab-success, #15803d);
+  --_shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+  --_accent-strong: color-mix(in oklab, var(--_accent) 85%, black);
+  --_accent-soft: color-mix(in oklab, var(--_accent) 12%, var(--_surface));
+
+  --_radius-xl: var(--_r);
+  --_radius-lg: calc(var(--_r) * 0.75);
+  --_radius-md: calc(var(--_r) * 0.5);
+  --_radius-sm: calc(var(--_r) * 0.375);
+  --_radius-xs: calc(var(--_r) * 0.25);
+  --_ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --_fast: 120ms;
+  --_base: 200ms;
+  --_z: var(--ab-z-index, 1200);
+}
+
+:where(.ab-chat, .ab-launcher)[data-color-scheme='dark'] {
+  --_background: #0b0b0d;
+  --_surface: var(--ab-surface, #131316);
+  --_subtle: #1c1c20;
+  --_border: #232328;
+  --_border-strong: #2e2e35;
+  --_text: #ededef;
+  --_text-secondary: #b4b4bb;
+  --_text-muted: #8b8b94;
+  --_text-subtle: #6e6e78;
+  --_danger: #f87171;
+  --_success: var(--ab-success, #4ade80);
+  --_shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  --_accent-strong: color-mix(in oklab, var(--_accent) 75%, white);
+  --_accent-soft: color-mix(in oklab, var(--_accent) 22%, var(--_surface));
+}
+
+@media (prefers-color-scheme: dark) {
+  :where(.ab-chat, .ab-launcher)[data-color-scheme='auto'] {
+    --_background: #0b0b0d;
+    --_surface: var(--ab-surface, #131316);
+    --_subtle: #1c1c20;
+    --_border: #232328;
+    --_border-strong: #2e2e35;
+    --_text: #ededef;
+    --_text-secondary: #b4b4bb;
+    --_text-muted: #8b8b94;
+    --_text-subtle: #6e6e78;
+    --_danger: #f87171;
+    --_success: var(--ab-success, #4ade80);
+    --_shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+    --_accent-strong: color-mix(in oklab, var(--_accent) 75%, white);
+    --_accent-soft: color-mix(in oklab, var(--_accent) 22%, var(--_surface));
+  }
+}
