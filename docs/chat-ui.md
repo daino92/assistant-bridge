@@ -136,14 +136,23 @@ Options of `httpBackend`: `url` (string or function), `headers` (object or async
 
 ## 3. Customize
 
-| Level    | How                                                                                                                                                                            |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Props    | `layout` (`floating` · `inline`), `open` / `defaultOpen` / `onOpenChange`, `subtitle`, `suggestions`, `actionLabels`, `colorScheme` (`light` · `dark` · `auto`), `accentColor` |
-| Labels   | `labels`: every visible string and accessible name, for example `{ title: 'Βοηθός' }`; missing keys keep `DEFAULT_CHAT_LABELS`                                                 |
-| Theme    | `colorScheme` and one brand color; see below                                                                                                                                   |
-| Slots    | `renderMessage` for assistant messages, `renderData` for `data` parts, `components.ApprovalCard`, `components.EmptyState`                                                      |
-| History  | `initialMessages` and `onMessagesChange` to keep the conversation, for example in `sessionStorage`                                                                             |
-| Headless | `useChatSession({ backend, getContext, executeAction, initialMessages, onMessagesChange })` with your own UI                                                                   |
+| Level     | How                                                                                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Props     | `layout` (`floating` · `inline`), `open` / `defaultOpen` / `onOpenChange`, `subtitle`, `suggestions`, `actionLabels`, `colorScheme` (`light` · `dark` · `auto`), `accentColor` |
+| Behaviour | `maxInputLength`, `allowReset`, `allowStop`, `autoApprove`, `onFinish`, `onError`; see below                                                                                   |
+| Floating  | `position` (`bottom-right` · `bottom-left`), `launcher={false}` to open the panel only from your own UI or bridge commands                                                     |
+| Labels    | `labels`: every visible string and accessible name, for example `{ title: 'Βοηθός', placeholder: 'Ρώτα…' }`; missing keys keep `DEFAULT_CHAT_LABELS`                           |
+| Theme     | `colorScheme`, one brand color and a few sizes; see below                                                                                                                      |
+| Slots     | `renderMessage` for assistant messages, `renderData` for `data` parts, `components.ApprovalCard`, `components.EmptyState`                                                      |
+| History   | `initialMessages` and `onMessagesChange` to keep the conversation, for example in `sessionStorage`                                                                             |
+| Headless  | `useChatSession({ backend, getContext, executeAction, initialMessages, onMessagesChange, onFinish, onError })` with your own UI                                                |
+
+### Behaviour
+
+- `autoApprove` runs actions that the host marks as needing confirmation without the approval card: a list of action names, or `(name, input) => boolean`. The host still validates every action. Use it only for actions that are safe to run unasked.
+- `onFinish(turn)` runs once a reply ends without an error, a stopped reply included. `onError(error, turn)` runs once a reply fails, for example to log it or show a toast.
+- `allowReset={false}` hides the new-conversation button; `allowStop={false}` hides Stop, so a reply always runs to its end.
+- `maxInputLength` limits the characters the message field accepts.
 
 ### Theme
 
@@ -157,16 +166,28 @@ Most hosts set one color. The hover and soft shades (user bubbles, the header ma
 
 The same tokens work in CSS, on `:root`, any ancestor or the chat:
 
-| Token                  | Default   | What it changes                                         |
-| ---------------------- | --------- | ------------------------------------------------------- |
-| `--ab-accent`          | `#2563eb` | Buttons, launcher, focus, links, user bubbles           |
-| `--ab-accent-contrast` | `#ffffff` | Text and icons on the accent; set it for a light accent |
-| `--ab-radius`          | `16px`    | Corner radius of the panel; smaller radii follow        |
-| `--ab-z-index`         | `1200`    | Stacking of the floating panel and launcher             |
+| Token                   | Default     | What it changes                                         |
+| ----------------------- | ----------- | ------------------------------------------------------- |
+| `--ab-accent`           | `#2563eb`   | Buttons, launcher, focus, links, user bubbles           |
+| `--ab-accent-contrast`  | `#ffffff`   | Text and icons on the accent; set it for a light accent |
+| `--ab-radius`           | `16px`      | Corner radius of the panel; smaller radii follow        |
+| `--ab-z-index`          | `1200`      | Stacking of the floating panel and launcher             |
+| `--ab-font-size`        | `13.5px`    | Base text size; the other sizes scale with it           |
+| `--ab-surface`          | `#ffffff`   | Panel background, in light and dark (dark `#131316`)    |
+| `--ab-bubble-user`      | soft accent | Background of the user's messages                       |
+| `--ab-bubble-user-text` | text color  | Text of the user's messages                             |
+| `--ab-panel-width`      | `400px`     | Floating panel width, capped to the viewport            |
+| `--ab-panel-height`     | `640px`     | Floating panel height, capped to the viewport           |
+| `--ab-offset`           | `24px`      | Floating distance from the viewport edges               |
 
 ```css
 :root {
   --ab-accent: #e20074;
+}
+
+/* A surface per scheme, when the default dark one does not fit. */
+.ab-chat[data-color-scheme='dark'] {
+  --ab-surface: #101418;
 }
 ```
 
@@ -213,4 +234,4 @@ A reply that was still streaming is restored as stopped.
 
 ## What is public
 
-The component and hook props, `labels` keys, the four `--ab-*` tokens above, the protocol above (version 1: request, events and JSON answer), and the `ab-*` class names that the custom properties apply to. The internal DOM structure may change in minor releases.
+The component and hook props, `labels` keys, the `--ab-*` tokens above, the protocol above (version 1: request, events and JSON answer), and the `ab-*` class names that the custom properties apply to. The internal DOM structure may change in minor releases.

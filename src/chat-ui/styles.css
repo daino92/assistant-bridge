@@ -27,11 +27,11 @@
 
 .ab-chat-floating {
   position: fixed;
-  right: 24px;
-  bottom: 84px;
+  right: var(--_offset);
+  bottom: calc(var(--_offset) + 60px);
   z-index: var(--_z);
-  width: min(400px, calc(100vw - 32px));
-  height: min(640px, calc(100dvh - 120px));
+  width: min(var(--_panel-width), calc(100vw - 32px));
+  height: min(var(--_panel-height), calc(100dvh - var(--_offset) - 96px));
   box-shadow: var(--_shadow);
   /* Grows out of the launcher bubble below it. */
   transform-origin: bottom right;
@@ -52,8 +52,20 @@
     visibility 0s linear 140ms;
 }
 
+/* Without a launcher the panel takes its place. */
+.ab-chat-floating:not(:has(~ .ab-launcher)) {
+  bottom: var(--_offset);
+}
+
+.ab-chat-floating[data-position='bottom-left'] {
+  right: auto;
+  left: var(--_offset);
+  transform-origin: bottom left;
+}
+
 @media (max-width: 760px) {
-  .ab-chat-floating {
+  .ab-chat-floating,
+  .ab-chat-floating[data-position='bottom-left'] {
     left: 8px;
     right: 8px;
     bottom: 76px;
@@ -85,13 +97,13 @@
 
 .ab-header h2 {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--_fs);
   font-weight: 600;
 }
 
 .ab-status {
   display: block;
-  font-size: 11.5px;
+  font-size: calc(var(--_fs) * 0.852);
   color: var(--_text-muted);
 }
 
@@ -140,7 +152,7 @@
 
 .ab-bubble {
   max-width: 92%;
-  font-size: 13.5px;
+  font-size: var(--_fs);
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -150,8 +162,8 @@
   align-self: flex-end;
   padding: 8px 12px;
   border-radius: var(--_radius-lg) var(--_radius-lg) var(--_radius-xs) var(--_radius-lg);
-  color: var(--_text);
-  background: var(--_accent-soft);
+  color: var(--ab-bubble-user-text, var(--_text));
+  background: var(--ab-bubble-user, var(--_accent-soft));
 }
 
 .ab-assistant {
@@ -177,7 +189,7 @@
 
 .ab-assistant :is(h1, h2, h3, h4) {
   margin: 0 0 6px;
-  font-size: 13.5px;
+  font-size: var(--_fs);
   font-weight: 600;
 }
 
@@ -200,7 +212,7 @@
 
 .ab-assistant code {
   padding: 1px 5px;
-  font-size: 12px;
+  font-size: calc(var(--_fs) * 0.889);
   border-radius: var(--_radius-xs);
   background: var(--_subtle);
 }
@@ -229,7 +241,7 @@
 .ab-stopped {
   display: block;
   margin-top: 4px;
-  font-size: 11.5px;
+  font-size: calc(var(--_fs) * 0.852);
   color: var(--_text-subtle);
 }
 
@@ -237,7 +249,7 @@
   margin: 0 0 4px;
   padding: 0 4px;
   list-style: none;
-  font-size: 12px;
+  font-size: calc(var(--_fs) * 0.889);
   color: var(--_text-muted);
 }
 
@@ -292,13 +304,13 @@
 
 .ab-empty h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: calc(var(--_fs) * 1.111);
   font-weight: 600;
 }
 
 .ab-empty p {
   margin: 0;
-  font-size: 13px;
+  font-size: calc(var(--_fs) * 0.963);
   color: var(--_text-muted);
 }
 
@@ -311,7 +323,7 @@
 .ab-suggestions button {
   padding: 8px 10px;
   font: inherit;
-  font-size: 13px;
+  font-size: calc(var(--_fs) * 0.963);
   text-align: left;
   color: var(--_text-secondary);
   background: var(--_background);
@@ -346,7 +358,7 @@
   gap: 8px;
   padding: 10px 12px;
   border-bottom: 1px solid var(--_border);
-  font-size: 12.5px;
+  font-size: calc(var(--_fs) * 0.926);
   font-weight: 600;
 }
 
@@ -360,7 +372,7 @@
   gap: 4px;
   margin: 0;
   padding: 8px 12px 8px 28px;
-  font-size: 12.5px;
+  font-size: calc(var(--_fs) * 0.926);
   overflow-wrap: anywhere;
 }
 
@@ -373,7 +385,7 @@
 .ab-button {
   padding: 4px 12px;
   font: inherit;
-  font-size: 13px;
+  font-size: calc(var(--_fs) * 0.963);
   font-weight: 500;
   color: var(--_accent);
   background: transparent;
@@ -423,7 +435,7 @@
   outline: 0;
   resize: none;
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--_fs);
   line-height: 1.5;
   color: var(--_text);
   background: transparent;
@@ -459,15 +471,15 @@
 .ab-composer small {
   display: block;
   margin-top: 6px;
-  font-size: 11px;
+  font-size: calc(var(--_fs) * 0.815);
   color: var(--_text-subtle);
 }
 
 /* Launcher */
 .ab-launcher {
   position: fixed;
-  right: 24px;
-  bottom: 24px;
+  right: var(--_offset);
+  bottom: var(--_offset);
   z-index: calc(var(--_z) + 1);
   display: grid;
   place-items: center;
@@ -489,6 +501,11 @@
   .ab-launcher:hover {
     background: var(--_accent-strong);
   }
+}
+
+.ab-launcher[data-position='bottom-left'] {
+  right: auto;
+  left: var(--_offset);
 }
 
 .ab-launcher:active {

@@ -14,6 +14,10 @@
 - Backend adapters `httpBackend` and `mockBackend`.
 - `renderData` for app data parts, and `initialMessages` / `onMessagesChange` to keep a
   conversation.
+- Behaviour props `autoApprove`, `onFinish`, `onError`, `allowReset`, `allowStop` and
+  `maxInputLength`; floating `position` and `launcher={false}`.
+- Theme tokens `--ab-font-size`, `--ab-surface`, `--ab-bubble-user`, `--ab-bubble-user-text`,
+  `--ab-panel-width`, `--ab-panel-height` and `--ab-offset`.
 
 ### Changed
 

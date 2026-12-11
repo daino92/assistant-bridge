@@ -34,6 +34,10 @@ export interface UseChatSessionOptions {
   maxActionRounds?: number;
   /** Most recent messages sent to the backend. Default 40. */
   maxMessages?: number;
+  /** Called once a reply ends without an error, including a reply the user stopped. */
+  onFinish?: (turn: ChatTurn) => void;
+  /** Called once a reply ends with an error, with the error text and the failed turn. */
+  onError?: (error: string, turn: ChatTurn) => void;
 }
 
 /** Keeps action results small enough for the conversation. */
@@ -155,6 +159,8 @@ export const useChatSession = ({
   onMessagesChange,
   maxActionRounds = 8,
   maxMessages = 40,
+  onFinish,
+  onError,
 }: UseChatSessionOptions) => {
   const [turns, setTurns] = useState<ChatTurn[]>(() => restore(initialMessages));
   const [pending, setPending] = useState(false);
@@ -163,10 +169,12 @@ export const useChatSession = ({
   const busy = useRef(false);
   const generation = useRef(0);
   const changed = useRef(onMessagesChange);
+  const ended = useRef({ onFinish, onError });
 
   useEffect(() => {
     changed.current = onMessagesChange;
-  }, [onMessagesChange]);
+    ended.current = { onFinish, onError };
+  }, [onMessagesChange, onFinish, onError]);
 
   useEffect(() => {
     changed.current?.(turns);
@@ -346,6 +354,17 @@ export const useChatSession = ({
           }));
         })
         .finally(() => {
+          const reply =
+            generation.current === started
+              ? current.current.find((turn) => turn.id === replyId)
+              : undefined;
+
+          if (reply?.error) {
+            ended.current.onError?.(reply.error, reply);
+          } else if (reply) {
+            ended.current.onFinish?.(reply);
+          }
+
           if (controller.current === abort) {
             controller.current = null;
             busy.current = false;

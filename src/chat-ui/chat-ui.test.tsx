@@ -432,4 +432,68 @@ describe('AssistantChat', () => {
     expect(panel.getAttribute('data-state')).toBe('closed');
     expect(document.activeElement).toBe(launcher);
   });
+
+  it('reports finished and failed replies', async () => {
+    const actor = userEvent.setup();
+    const onFinish = vi.fn();
+    const onError = vi.fn();
+
+    const backend = mockBackend({
+      delayMs: 0,
+      reply: ({ messages }) =>
+        messageText(messages.at(-1)!) === 'fail'
+          ? [{ type: 'finish', reason: 'error', message: 'Boom' }]
+          : 'Hi.',
+    });
+
+    render(
+      <AssistantChat layout="inline" backend={backend} onFinish={onFinish} onError={onError} />,
+    );
+
+    const field = screen.getByLabelText('Message the assistant');
+
+    await actor.type(field, 'hello{Enter}');
+    await waitFor(() => expect(onFinish).toHaveBeenCalledTimes(1));
+    expect(messageText(onFinish.mock.calls[0][0])).toBe('Hi.');
+
+    await actor.type(field, 'fail{Enter}');
+    await waitFor(() => expect(onError).toHaveBeenCalledWith('Boom', expect.anything()));
+    expect(onFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides reset and stop when not allowed and limits the input length', async () => {
+    const actor = userEvent.setup();
+
+    render(
+      <AssistantChat
+        layout="inline"
+        backend={mockBackend({ delayMs: 50, reply: () => 'Hi.' })}
+        allowReset={false}
+        allowStop={false}
+        maxInputLength={5}
+      />,
+    );
+
+    const field = screen.getByLabelText('Message the assistant');
+
+    await actor.type(field, 'hello world{Enter}');
+    expect(screen.queryByRole('button', { name: 'Stop response' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Send message' })).toHaveProperty('disabled', true);
+    await screen.findByText('Hi.');
+    expect(screen.getByText('hello')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'New conversation' })).toBeNull();
+  });
+
+  it('places the floating chat and can leave out the launcher', () => {
+    const { unmount } = render(<AssistantChat backend={mockBackend()} position="bottom-left" />);
+
+    expect(
+      screen.getByRole('button', { name: 'Open assistant' }).getAttribute('data-position'),
+    ).toBe('bottom-left');
+    unmount();
+
+    render(<AssistantChat backend={mockBackend()} launcher={false} defaultOpen />);
+    expect(screen.queryByRole('button', { name: 'Open assistant' })).toBeNull();
+    expect(screen.getByLabelText('Message the assistant')).toBeTruthy();
+  });
 });

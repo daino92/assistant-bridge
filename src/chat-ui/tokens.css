@@ -6,6 +6,13 @@
  *   --ab-accent-contrast  text and icons on the accent (default white)
  *   --ab-radius           corner radius of the panel (smaller radii are derived)
  *   --ab-z-index          stacking of the floating panel and launcher
+ *   --ab-font-size        base text size (default 13.5px); other sizes scale with it
+ *   --ab-surface          panel background (applies to light and dark)
+ *   --ab-bubble-user      background of the user's messages (default: a soft accent shade)
+ *   --ab-bubble-user-text text of the user's messages
+ *   --ab-panel-width      floating panel width (default 400px, capped to the viewport)
+ *   --ab-panel-height     floating panel height (default 640px, capped to the viewport)
+ *   --ab-offset           floating distance from the viewport edges (default 24px)
  * Light and dark come from the colorScheme prop. Fonts are inherited from the page.
  * Everything named --_* is internal and may change.
  */
@@ -14,9 +21,13 @@
   --_accent: var(--ab-accent, #2563eb);
   --_accent-contrast: var(--ab-accent-contrast, #ffffff);
   --_r: var(--ab-radius, 16px);
+  --_fs: var(--ab-font-size, 13.5px);
+  --_offset: var(--ab-offset, 24px);
+  --_panel-width: var(--ab-panel-width, 400px);
+  --_panel-height: var(--ab-panel-height, 640px);
 
   --_background: #fafafa;
-  --_surface: #ffffff;
+  --_surface: var(--ab-surface, #ffffff);
   --_subtle: #f4f4f5;
   --_border: #e4e4e7;
   --_border-strong: #d4d4d8;
@@ -42,7 +53,7 @@
 
 :where(.ab-chat, .ab-launcher)[data-color-scheme='dark'] {
   --_background: #0b0b0d;
-  --_surface: #131316;
+  --_surface: var(--ab-surface, #131316);
   --_subtle: #1c1c20;
   --_border: #232328;
   --_border-strong: #2e2e35;
@@ -59,7 +70,7 @@
 @media (prefers-color-scheme: dark) {
   :where(.ab-chat, .ab-launcher)[data-color-scheme='auto'] {
     --_background: #0b0b0d;
-    --_surface: #131316;
+    --_surface: var(--ab-surface, #131316);
     --_subtle: #1c1c20;
     --_border: #232328;
     --_border-strong: #2e2e35;

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { connectEmbeddedAssistant } from '@/connections';
 import { createIntegration, type HostIntegration } from '@/create-host-integration';
 
-import { AssistantChat, mockBackend, type ChatMessage } from '.';
+import { AssistantChat, mockBackend, type AssistantChatProps, type ChatMessage } from '.';
 
 // UI tests type and wait on async replies; keep them stable on a loaded machine.
 vi.setConfig({ testTimeout: 15_000 });
@@ -21,7 +21,10 @@ afterEach(async () => {
 });
 
 /** A host with one protected action and a chat whose model asks to run it once. */
-const setup = (layout: 'inline' | 'floating' = 'inline') => {
+const setup = (
+  layout: 'inline' | 'floating' = 'inline',
+  props: Partial<AssistantChatProps> = {},
+) => {
   const handler = vi.fn(({ value }: { value: string }) => ({ saved: value }));
 
   const integration = createIntegration({
@@ -62,6 +65,7 @@ const setup = (layout: 'inline' | 'floating' = 'inline') => {
       onReady={connection.onReady}
       backend={backend}
       actionLabels={{ 'test.save': 'Saved draft' }}
+      {...props}
     />,
   );
 
@@ -145,4 +149,25 @@ it('opens the floating chat on a host prompt', async () => {
       screen.getByRole('button', { name: 'Open assistant' }).getAttribute('aria-expanded'),
     ).toBe('false'),
   );
+});
+
+it('runs auto-approved actions without the approval card', async () => {
+  const user = userEvent.setup();
+  const autoApprove = vi.fn(() => true);
+  const { handler } = setup('inline', { autoApprove });
+
+  await user.type(screen.getByLabelText('Message the assistant'), 'save{Enter}');
+  await screen.findByText('Saved.');
+  expect(autoApprove).toHaveBeenCalledWith('test.save', { value: 'x' });
+  expect(handler).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('region', { name: 'Action approval' })).toBeNull();
+});
+
+it('still asks for actions not in the auto-approve list', async () => {
+  const user = userEvent.setup();
+
+  setup('inline', { autoApprove: ['other.action'] });
+
+  await user.type(screen.getByLabelText('Message the assistant'), 'save{Enter}');
+  expect(await screen.findByRole('region', { name: 'Action approval' })).toBeTruthy();
 });

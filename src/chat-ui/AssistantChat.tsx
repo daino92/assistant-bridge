@@ -73,6 +73,28 @@ export interface AssistantChatProps extends Partial<EmbeddedAssistantOptions> {
     ApprovalCard?: ComponentType<ApprovalCardProps>;
     EmptyState?: ComponentType<EmptyStateProps>;
   };
+  /** Most characters the message field accepts. */
+  maxInputLength?: number;
+  /** Called once a reply ends without an error, including a reply the user stopped. */
+  onFinish?: (turn: ChatTurn) => void;
+  /** Called once a reply ends with an error, with the error text and the failed turn. */
+  onError?: (error: string, turn: ChatTurn) => void;
+  /**
+   * Actions that run without the approval card: a list of action names, or a function. Applies
+   * only to actions the host marks as needing confirmation; the host still validates each one.
+   */
+  autoApprove?: string[] | ((name: string, input: unknown) => boolean);
+  /** Shows the new-conversation button. Default true. */
+  allowReset?: boolean;
+  /** Shows the stop button while a reply runs. Default true. */
+  allowStop?: boolean;
+  /** Floating layout only: the corner of the launcher and panel. Default `bottom-right`. */
+  position?: 'bottom-right' | 'bottom-left';
+  /**
+   * Floating layout only: shows the launcher bubble. Default true. Without it, open the panel
+   * with `open` or a bridge command.
+   */
+  launcher?: boolean;
   className?: string;
 }
 
@@ -148,6 +170,14 @@ export const AssistantChat = ({
   initialMessages,
   onMessagesChange,
   components = {},
+  maxInputLength,
+  onFinish,
+  onError,
+  autoApprove,
+  allowReset = true,
+  allowStop = true,
+  position = 'bottom-right',
+  launcher: showLauncher = true,
   className,
 }: AssistantChatProps) => {
   const floating = layout === 'floating';
@@ -163,6 +193,7 @@ export const AssistantChat = ({
   const input = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
   const sendRef = useRef<(text: string) => void>(() => undefined);
 
   const setOpen = useCallback(
@@ -200,13 +231,33 @@ export const AssistantChat = ({
   const getContext = useCallback(() => connected?.getContext(), [connected]);
 
   // Runs on the reply's signal, so Stop also cancels a pending approval and the rest of the batch.
+  const autoApproveRef = useRef(autoApprove);
+
+  useEffect(() => {
+    autoApproveRef.current = autoApprove;
+  }, [autoApprove]);
+
+  const confirm = useCallback<typeof requestConfirmation>(
+    (request, signal) => {
+      const rule = autoApproveRef.current;
+
+      const approved =
+        typeof rule === 'function'
+          ? rule(request.name, request.args)
+          : (rule?.includes(request.name) ?? false);
+
+      return approved ? Promise.resolve(true) : requestConfirmation(request, signal);
+    },
+    [requestConfirmation],
+  );
+
   const executeAction = useCallback(
     (name: string, input: unknown, signal: AbortSignal) =>
       createAssistantActionExecutor(connected!, {
-        requestConfirmation,
+        requestConfirmation: confirm,
         signal,
       }).executeActionResult(name, input),
-    [connected, requestConfirmation],
+    [connected, confirm],
   );
 
   const session = useChatSession({
@@ -215,6 +266,8 @@ export const AssistantChat = ({
     executeAction: connected ? executeAction : undefined,
     initialMessages,
     onMessagesChange,
+    onFinish,
+    onError,
   });
 
   // Action results by call id, for the status line under each reply.
@@ -236,6 +289,13 @@ export const AssistantChat = ({
 
   useEffect(() => {
     if (open && floating) {
+      if (
+        document.activeElement instanceof HTMLElement &&
+        document.activeElement !== launcher.current
+      ) {
+        previousFocus.current = document.activeElement;
+      }
+
       input.current?.focus();
     }
   }, [open, floating]);
@@ -261,7 +321,7 @@ export const AssistantChat = ({
 
   const close = useCallback(() => {
     setOpen(false);
-    launcher.current?.focus();
+    (launcher.current ?? previousFocus.current)?.focus();
   }, [setOpen]);
 
   const handleKeys = useCallback(
@@ -305,6 +365,7 @@ export const AssistantChat = ({
       className={['ab-chat', `ab-chat-${layout}`, className].filter(Boolean).join(' ')}
       data-state={open ? 'open' : 'closed'}
       data-color-scheme={colorScheme}
+      data-position={floating ? position : undefined}
       style={style}
       inert={!open}
       aria-label={labels.title}
@@ -319,7 +380,7 @@ export const AssistantChat = ({
           {status && <span className="ab-status">{status}</span>}
         </div>
         <div className="ab-header-actions">
-          {session.turns.length > 0 && (
+          {allowReset && session.turns.length > 0 && (
             <button
               type="button"
               className="ab-icon-button"
@@ -446,8 +507,9 @@ export const AssistantChat = ({
             onChange={(event) => setDraft(event.target.value)}
             placeholder={labels.placeholder}
             aria-label={labels.messageInput}
+            maxLength={maxInputLength}
           />
-          {session.pending ? (
+          {session.pending && allowStop ? (
             <button
               type="button"
               className="ab-send"
@@ -461,7 +523,7 @@ export const AssistantChat = ({
               type="submit"
               className="ab-send"
               aria-label={labels.send}
-              disabled={!draft.trim()}
+              disabled={!draft.trim() || session.pending}
             >
               <SendIcon />
             </button>
@@ -472,7 +534,7 @@ export const AssistantChat = ({
     </aside>
   );
 
-  if (!floating) {
+  if (!floating || !showLauncher) {
     return panel;
   }
 
@@ -484,6 +546,7 @@ export const AssistantChat = ({
         type="button"
         className="ab-launcher"
         data-color-scheme={colorScheme}
+        data-position={position}
         style={style}
         onClick={() => setOpen(!open)}
         aria-label={open ? labels.closeAssistant : labels.openAssistant}
