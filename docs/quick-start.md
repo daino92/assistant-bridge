@@ -14,7 +14,7 @@ Everything else (bridge, context store, action registry, request correlation, ti
 ## 1. Install
 
 ```bash
-pnpm add assistant-bridge@beta
+pnpm add assistant-bridge
 ```
 
 `/react` requires `react@^19.3.0`. Add `zod` to your own dependencies only when your code defines action schemas.

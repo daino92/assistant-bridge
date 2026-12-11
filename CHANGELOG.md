@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.0.0] - 2026-12-12
 
 ### Added
 
@@ -36,6 +36,11 @@
 
 - New dependency `react-markdown`, used only by `/chat-ui`.
 - `sideEffects` lists `**/*.css`, so bundlers keep the chat stylesheet import.
+
+### Validation
+
+- All 213 tests passed.
+- Typecheck (library, tests and playground), build and isolated package consumer validation passed.
 
 ## [1.0.0-rc.2] - 2026-11-25
 

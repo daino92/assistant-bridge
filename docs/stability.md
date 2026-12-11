@@ -1,6 +1,6 @@
 # API stability
 
-`assistant-bridge` is a 1.0 release candidate (`1.0.0-rc.*`); the public API below is the intended 1.0 surface. This page says what counts as public API, and what may change.
+`assistant-bridge` 1.0 is stable; the public API below follows semantic versioning. This page says what counts as public API, and what may change.
 
 ## Public API
 
@@ -38,7 +38,7 @@ They change independently. A package release can keep the protocol, and a host a
 
 - Any beta release may change the public API. Breaking changes are marked **Breaking** in the [CHANGELOG](../CHANGELOG.md), with what to use instead.
 - Pin an exact version (`assistant-bridge@1.0.0-rc.1`, not `^`), and read the CHANGELOG before upgrading.
-- npm `latest` points at the newest beta until 1.0, so `npm install assistant-bridge` gets it. From 1.0, `latest` is the newest stable release and prereleases go to `beta`.
+- npm `latest` pointed at the newest prerelease until 1.0.
 - A protocol change that is breaking raises the protocol MAJOR in the same release, so mixed deployments fail at the handshake instead of misbehaving.
 
 ## From 1.0
@@ -50,3 +50,5 @@ Semantic versioning for the package:
 - **PATCH:** fixes that keep the public API and the protocol.
 
 Deprecated APIs stay for at least one MINOR release, marked `@deprecated` with the replacement, before they are removed in the next MAJOR.
+
+npm `latest` is the newest stable release, so `npm install assistant-bridge` gets it. Prereleases go to `beta`.
