@@ -1,12 +1,30 @@
-import { act, configure, render, renderHook, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  configure,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AssistantChat, httpSseBackend, mockBackend, useChatSession, type ChatEvent } from '.';
+import {
+  AssistantChat,
+  httpBackend,
+  messageText,
+  mockBackend,
+  useChatSession,
+  type ChatEvent,
+  type ChatMessage,
+  type ChatTurn,
+} from '.';
 
 // UI tests type and wait on async replies; keep them stable on a loaded machine.
 vi.setConfig({ testTimeout: 15_000 });
 configure({ asyncUtilTimeout: 5_000 });
+afterEach(cleanup);
 
 const collect = async (events: AsyncIterable<ChatEvent>) => {
   const list: ChatEvent[] = [];
@@ -18,61 +36,87 @@ const collect = async (events: AsyncIterable<ChatEvent>) => {
   return list;
 };
 
-describe('httpSseBackend', () => {
-  it('posts the request and parses named events split across chunks', async () => {
+const user = (text: string): ChatMessage => ({ role: 'user', parts: [{ type: 'text', text }] });
+
+const streamOf = (text: string, parts = [text]) => {
+  const encoder = new TextEncoder();
+
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        parts.forEach((part) => controller.enqueue(encoder.encode(part)));
+        controller.close();
+      },
+    }),
+    { headers: { 'content-type': 'text/event-stream' } },
+  );
+};
+
+describe('httpBackend', () => {
+  it('posts the protocol request and parses streamed events split across chunks', async () => {
     const body =
-      'event: text\ndata: {"delta":"Hel"}\n\nevent: te' +
-      'xt\r\ndata: {"delta":"lo"}\r\n\r\nevent: ping\ndata: {}\n\n' +
-      'event: actions\ndata: {"calls":[{"id":"1","name":"ui.navigate","input":{}}],"continuation":"c1"}\n\n';
+      'event: text-delta\ndata: {"text":"Hel"}\n\nevent: text-de' +
+      'lta\r\ndata: {"text":"lo"}\r\n\r\nevent: ping\ndata: {}\n\n' +
+      'event: action-call\ndata: {"id":"1","name":"ui.navigate","input":{"path":"/x"}}\n\n' +
+      'event: data\ndata: {"name":"source","value":{"url":"/doc"}}\n\n' +
+      'event: finish\ndata: {"reason":"actions","state":"s1"}\n\n';
 
-    const encoder = new TextEncoder();
-    const parts = [body.slice(0, 25), body.slice(25)];
+    const fetcher = vi.fn(async () => streamOf(body, [body.slice(0, 30), body.slice(30)]));
 
-    const fetcher = vi.fn(
-      async () =>
-        new Response(
-          new ReadableStream({
-            start(controller) {
-              parts.forEach((part) => controller.enqueue(encoder.encode(part)));
-              controller.close();
-            },
-          }),
-        ),
-    );
-
-    const backend = httpSseBackend({
-      url: '/chat',
-      headers: { authorization: 'x' },
+    const backend = httpBackend({
+      url: () => '/chat',
+      headers: new Headers({ authorization: 'x' }),
+      body: () => ({ locale: 'el' }),
       fetch: fetcher,
     });
 
     const events = await collect(
-      backend.send({
-        messages: [{ role: 'user', content: 'hi' }],
-        signal: new AbortController().signal,
-      }),
+      backend.send({ messages: [user('hi')], signal: new AbortController().signal }),
     );
 
     expect(events).toEqual([
-      { type: 'text', delta: 'Hel' },
-      { type: 'text', delta: 'lo' },
-      {
-        type: 'actions',
-        calls: [{ id: '1', name: 'ui.navigate', input: {} }],
-        continuation: 'c1',
-      },
+      { type: 'text-delta', text: 'Hel' },
+      { type: 'text-delta', text: 'lo' },
+      { type: 'action-call', id: '1', name: 'ui.navigate', input: { path: '/x' } },
+      { type: 'data', name: 'source', value: { url: '/doc' } },
+      { type: 'finish', reason: 'actions', state: 's1' },
     ]);
 
-    const [, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+    const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
 
+    expect(url).toBe('/chat');
     expect(JSON.parse(init.body as string)).toEqual({
-      messages: [{ role: 'user', content: 'hi' }],
+      locale: 'el',
+      protocol: 1,
+      messages: [user('hi')],
     });
     expect(new Headers(init.headers).get('authorization')).toBe('x');
   });
 
+  it('reads a non-streaming JSON answer', async () => {
+    const backend = httpBackend({
+      url: '/chat',
+      fetch: async () =>
+        Response.json({
+          parts: [
+            { type: 'text', text: 'All done.' },
+            { type: 'action-call', id: '2', name: 'ui.highlight', input: {} },
+          ],
+          finish: { reason: 'actions' },
+        }),
+    });
+
+    expect(
+      await collect(backend.send({ messages: [user('hi')], signal: new AbortController().signal })),
+    ).toEqual([
+      { type: 'text-delta', text: 'All done.' },
+      { type: 'action-call', id: '2', name: 'ui.highlight', input: {} },
+      { type: 'finish', reason: 'actions' },
+    ]);
+  });
+
   it('rejects a failed response', async () => {
-    const backend = httpSseBackend({
+    const backend = httpBackend({
       url: '/chat',
       fetch: async () => new Response('no', { status: 500 }),
     });
@@ -84,26 +128,21 @@ describe('httpSseBackend', () => {
 });
 
 describe('useChatSession', () => {
-  it('runs requested actions and resumes with their results', async () => {
-    const rounds: unknown[] = [];
+  it('runs requested actions and sends the history with their results and the state', async () => {
+    const rounds: ChatMessage[][] = [];
 
     const backend = mockBackend({
       delayMs: 0,
-      reply: (request) => {
-        rounds.push(request.actionResults);
+      reply: ({ messages }) => {
+        rounds.push(messages);
 
-        return request.continuation
+        return messages.at(-1)?.role === 'action'
           ? 'Done.'
           : [
-              { type: 'text', delta: 'Opening it.' },
-              {
-                type: 'actions',
-                calls: [
-                  { id: 'a', name: 'ui.navigate', input: { path: '/x' } },
-                  { id: 'b', name: 'cms.publish', input: {} },
-                ],
-                continuation: 'next',
-              },
+              { type: 'text-delta', text: 'Opening it.' },
+              { type: 'action-call', id: 'a', name: 'ui.navigate', input: { path: '/x' } },
+              { type: 'action-call', id: 'b', name: 'cms.publish', input: {} },
+              { type: 'finish', reason: 'actions', state: 'server-steps' },
             ];
       },
     });
@@ -119,40 +158,68 @@ describe('useChatSession', () => {
     act(() => result.current.send('open x'));
     await waitFor(() => expect(result.current.pending).toBe(false));
 
-    const reply = result.current.turns[1];
-
-    expect(reply.content).toBe('Opening it.\n\nDone.');
-    expect(reply.actions).toEqual([
-      { name: 'ui.navigate', status: 'done' },
-      { name: 'cms.publish', status: 'failed', error: 'The user declined this action' },
-    ]);
     expect(rounds[1]).toEqual([
-      { id: 'a', ok: true, result: { ok: true } },
-      { id: 'b', ok: false, error: 'The user declined this action' },
+      user('open x'),
+      {
+        role: 'assistant',
+        state: 'server-steps',
+        parts: [
+          { type: 'text', text: 'Opening it.' },
+          { type: 'action-call', id: 'a', name: 'ui.navigate', input: { path: '/x' } },
+          { type: 'action-call', id: 'b', name: 'cms.publish', input: {} },
+        ],
+      },
+      {
+        role: 'action',
+        parts: [
+          { type: 'action-result', id: 'a', ok: true, output: { ok: true } },
+          { type: 'action-result', id: 'b', ok: false, error: 'The user declined this action' },
+        ],
+      },
     ]);
+    expect(messageText(result.current.turns.at(-1)!)).toBe('Done.');
   });
 
-  it('refuses a second prompt while answering, and stops on request', async () => {
-    const { result } = renderHook(() =>
-      useChatSession({ backend: mockBackend({ delayMs: 50, reply: () => 'a b c d e f' }) }),
-    );
+  it('refuses a second prompt while answering, stops, and drops unanswered calls later', async () => {
+    const seen: ChatMessage[][] = [];
+
+    const backend = mockBackend({
+      delayMs: 30,
+      reply: ({ messages }) => {
+        seen.push(messages);
+
+        return [
+          { type: 'action-call', id: 'x', name: 'slow', input: {} },
+          { type: 'text-delta', text: 'a b c d e' },
+          { type: 'finish', reason: 'stop' },
+        ];
+      },
+    });
+
+    const { result } = renderHook(() => useChatSession({ backend }));
 
     act(() => result.current.send('one'));
     expect(() => result.current.send('two')).toThrow('still answering');
+    await waitFor(() => expect(result.current.turns.at(-1)?.parts.length).toBe(1));
     act(() => result.current.stop());
     await waitFor(() => expect(result.current.pending).toBe(false));
     expect(result.current.turns.at(-1)).toMatchObject({ stopped: true, streaming: false });
+
+    act(() => result.current.send('two'));
+    await waitFor(() => expect(result.current.pending).toBe(false));
+    // The stopped reply had only an unanswered call, so nothing of it is sent back.
+    expect(seen[1]).toEqual([user('one'), user('two')]);
   });
 
-  it('turns a backend error into an error turn kept out of later history', async () => {
+  it('keeps failed replies out of later history', async () => {
     const seen: number[] = [];
 
     const backend = mockBackend({
       delayMs: 0,
-      reply: (request) => {
-        seen.push(request.messages.length);
+      reply: ({ messages }) => {
+        seen.push(messages.length);
 
-        return seen.length === 1 ? [{ type: 'error', message: 'Quota' }] : 'ok';
+        return seen.length === 1 ? [{ type: 'finish', reason: 'error', message: 'Quota' }] : 'ok';
       },
     });
 
@@ -160,16 +227,148 @@ describe('useChatSession', () => {
 
     act(() => result.current.send('one'));
     await waitFor(() => expect(result.current.pending).toBe(false));
-    expect(result.current.turns[1]).toMatchObject({ content: 'Quota', error: true });
+    expect(result.current.turns[1]).toMatchObject({ error: 'Quota' });
     act(() => result.current.send('two'));
     await waitFor(() => expect(result.current.pending).toBe(false));
     expect(seen).toEqual([1, 2]);
+  });
+
+  it('answers every call of a finished round when stopped or failing, keeping the state', async () => {
+    const seen: ChatMessage[][] = [];
+
+    const backend = mockBackend({
+      delayMs: 0,
+      reply: ({ messages }) => {
+        seen.push(messages);
+
+        return seen.length > 1
+          ? 'ok'
+          : [
+              { type: 'action-call', id: 'a', name: 'first', input: {} },
+              { type: 'action-call', id: 'b', name: 'second', input: {} },
+              { type: 'finish', reason: 'actions', state: 's' },
+            ];
+      },
+    });
+
+    let release = () => {};
+
+    const executeAction = vi.fn(
+      (_name: string, _input: unknown, signal: AbortSignal) =>
+        new Promise<never>((_, reject) => {
+          release = () => reject(new Error('Executor broke'));
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        }),
+    );
+
+    const { result } = renderHook(() => useChatSession({ backend, executeAction }));
+
+    act(() => result.current.send('go'));
+    await waitFor(() => expect(executeAction).toHaveBeenCalledTimes(1));
+    act(() => result.current.stop());
+    await waitFor(() => expect(result.current.pending).toBe(false));
+
+    act(() => result.current.send('again'));
+    await waitFor(() => expect(result.current.pending).toBe(false));
+
+    expect(seen[1].slice(1)).toEqual([
+      {
+        role: 'assistant',
+        state: 's',
+        parts: [
+          { type: 'action-call', id: 'a', name: 'first', input: {} },
+          { type: 'action-call', id: 'b', name: 'second', input: {} },
+        ],
+      },
+      {
+        role: 'action',
+        parts: [
+          { type: 'action-result', id: 'a', ok: false, error: 'Stopped by the user before it ran' },
+          { type: 'action-result', id: 'b', ok: false, error: 'Stopped by the user before it ran' },
+        ],
+      },
+      user('again'),
+    ]);
+
+    // A throwing executor answers the rest with its error; the reply is not marked failed.
+    seen.length = 0;
+    act(() => result.current.reset());
+    act(() => result.current.send('go'));
+    await waitFor(() => expect(executeAction).toHaveBeenCalledTimes(2));
+    act(() => release());
+    await waitFor(() => expect(result.current.pending).toBe(false));
+    expect(result.current.turns.at(-1)?.parts).toEqual([
+      { type: 'action-result', id: 'a', ok: false, error: 'Executor broke' },
+      { type: 'action-result', id: 'b', ok: false, error: 'Executor broke' },
+    ]);
+    expect(result.current.turns.some((turn) => turn.error)).toBe(false);
+  });
+
+  it('runs actions only after finish with reason actions, and fails a stream without finish', async () => {
+    const executeAction = vi.fn();
+    let round = 0;
+
+    const backend = mockBackend({
+      delayMs: 0,
+      reply: () =>
+        ++round === 1
+          ? [
+              { type: 'action-call', id: 'a', name: 'x', input: {} },
+              { type: 'finish', reason: 'stop' },
+            ]
+          : [{ type: 'text-delta', text: 'cut' }],
+    });
+
+    const { result } = renderHook(() => useChatSession({ backend, executeAction }));
+
+    act(() => result.current.send('one'));
+    await waitFor(() => expect(result.current.pending).toBe(false));
+    expect(executeAction).not.toHaveBeenCalled();
+
+    act(() => result.current.send('two'));
+    await waitFor(() => expect(result.current.pending).toBe(false));
+    expect(result.current.turns.at(-1)).toMatchObject({
+      error: 'The assistant reply ended unexpectedly.',
+    });
+  });
+
+  it('restores a conversation and reports changes', async () => {
+    const saved: ChatTurn[] = [
+      { id: '1', role: 'user', parts: [{ type: 'text', text: 'hi' }] },
+      {
+        id: '2',
+        role: 'assistant',
+        parts: [{ type: 'action-call', id: 'c', name: 'x', input: {} }],
+        state: 's',
+      },
+      { id: '3', role: 'user', parts: [{ type: 'text', text: 'and' }] },
+      { id: '4', role: 'assistant', parts: [{ type: 'text', text: 'hel' }], streaming: true },
+    ];
+
+    const onMessagesChange = vi.fn();
+
+    const { result } = renderHook(() =>
+      useChatSession({
+        backend: mockBackend({ delayMs: 0 }),
+        initialMessages: saved,
+        onMessagesChange,
+      }),
+    );
+
+    expect(result.current.turns[2]).toMatchObject({
+      role: 'action',
+      parts: [{ type: 'action-result', id: 'c', ok: false }],
+    });
+    expect(result.current.turns[4]).toMatchObject({ streaming: false, stopped: true });
+    act(() => result.current.send('again'));
+    await waitFor(() => expect(result.current.pending).toBe(false));
+    expect(onMessagesChange.mock.lastCall?.[0]).toHaveLength(7);
   });
 });
 
 describe('AssistantChat', () => {
   it('sends with Enter and renders Markdown without raw HTML or images', async () => {
-    const user = userEvent.setup();
+    const actor = userEvent.setup();
 
     render(
       <AssistantChat
@@ -183,15 +382,43 @@ describe('AssistantChat', () => {
     );
 
     expect(screen.getByRole('button', { name: 'Help me' })).toBeTruthy();
-    await user.type(screen.getByLabelText('Message the assistant'), 'Hi{Enter}');
+    await actor.type(screen.getByLabelText('Message the assistant'), 'Hi{Enter}');
 
     expect((await screen.findByText('Bold')).tagName).toBe('STRONG');
     expect(document.querySelector('img')).toBeNull();
     expect((screen.getByLabelText('Message the assistant') as HTMLTextAreaElement).value).toBe('');
   });
 
+  it('renders data parts by name, grouped per reply', async () => {
+    const actor = userEvent.setup();
+
+    render(
+      <AssistantChat
+        layout="inline"
+        renderData={{
+          source: (values) => (
+            <p>Sources: {(values as { title: string }[]).map((v) => v.title).join(', ')}</p>
+          ),
+        }}
+        backend={mockBackend({
+          delayMs: 0,
+          reply: () => [
+            { type: 'text-delta', text: 'See these.' },
+            { type: 'data', name: 'source', value: { title: 'Guide' } },
+            { type: 'data', name: 'unknown', value: 1 },
+            { type: 'data', name: 'source', value: { title: 'FAQ' } },
+            { type: 'finish', reason: 'stop' },
+          ],
+        })}
+      />,
+    );
+
+    await actor.type(screen.getByLabelText('Message the assistant'), 'Hi{Enter}');
+    expect(await screen.findByText('Sources: Guide, FAQ')).toBeTruthy();
+  });
+
   it('opens and closes the floating panel from the launcher', async () => {
-    const user = userEvent.setup();
+    const actor = userEvent.setup();
 
     render(<AssistantChat backend={mockBackend()} />);
 
@@ -199,9 +426,9 @@ describe('AssistantChat', () => {
     const panel = document.getElementById(launcher.getAttribute('aria-controls')!)!;
 
     expect(panel.getAttribute('data-state')).toBe('closed');
-    await user.click(launcher);
+    await actor.click(launcher);
     expect(panel.getAttribute('data-state')).toBe('open');
-    await user.keyboard('{Escape}');
+    await actor.keyboard('{Escape}');
     expect(panel.getAttribute('data-state')).toBe('closed');
     expect(document.activeElement).toBe(launcher);
   });

@@ -8,10 +8,10 @@ The core entries stay headless: nothing loads UI code unless you import `/chat-u
 
 ```tsx
 import type { EmbeddedAssistantOptions } from 'assistant-bridge/chat';
-import { AssistantChat, httpSseBackend } from 'assistant-bridge/chat-ui';
+import { AssistantChat, httpBackend } from 'assistant-bridge/chat-ui';
 import 'assistant-bridge/chat-ui/styles.css';
 
-const backend = httpSseBackend({ url: '/api/assistant/chat' });
+const backend = httpBackend({ url: '/api/assistant/chat' });
 
 // A same-window or federated host passes `bridge` and `onReady`.
 const Chat = ({ bridge, onReady }: Partial<EmbeddedAssistantOptions>) => (
@@ -28,29 +28,59 @@ Without `bridge` the chat works standalone, without host context or actions.
 
 ## 2. Answer from your server
 
-`httpSseBackend` sends each round as a `POST` with a JSON body:
+The server is stateless: every round carries the whole conversation, including the host actions the model asked for and their results. This maps one to one to tool calling in the model APIs.
+
+`httpBackend` sends each round as a `POST` with a JSON body:
 
 ```ts
 {
-  messages: { role: 'user' | 'assistant'; content: string }[];
-  context?: HostContext;          // page, entities, capabilities (actions with JSON Schema)
-  continuation?: unknown;         // what your server returned with `actions`
-  actionResults?: (
-    | { id: string; ok: true; result: unknown }
-    | { id: string; ok: false; error: string }
-  )[];
+  protocol: 1;
+  messages: {
+    role: 'user' | 'assistant' | 'action';
+    parts: (
+      | { type: 'text'; text: string }
+      | { type: 'action-call'; id: string; name: string; input: unknown }
+      | { type: 'action-result'; id: string; ok: true; output: unknown }
+      | { type: 'action-result'; id: string; ok: false; error: string }
+      | { type: 'data'; name: string; value: unknown }
+    )[];
+    state?: string; // returned unchanged from your `finish` event
+  }[];
+  context?: HostContext; // page, entities, capabilities (actions with JSON Schema)
+  // ...fields from the `body` option, for example { locale }
 }
 ```
 
-It reads a `text/event-stream` answer with these events:
+An `action` message follows the assistant message whose calls it answers, with one `action-result` per `action-call` id.
 
-| Event     | Data                                                       | Meaning                                            |
-| --------- | ---------------------------------------------------------- | -------------------------------------------------- |
-| `text`    | `{ "delta": "…" }`                                         | Reply text to append                               |
-| `actions` | `{ "calls": [{ "id", "name", "input" }], "continuation" }` | Pause: run these host actions, then resume         |
-| `error`   | `{ "message": "…" }`                                       | The reply failed; the message is shown to the user |
+The server answers in one of two ways, by `content-type`.
 
-After `actions`, the chat runs each call through the SDK executor (availability, validation, approval for `requiresConfirmation`) and posts a new round with `continuation` and `actionResults`. A reply allows 8 such rounds.
+**Streaming** (`text/event-stream`):
+
+| Event         | Data                                                                 | Meaning                                  |
+| ------------- | -------------------------------------------------------------------- | ---------------------------------------- |
+| `text-delta`  | `{ "text": "…" }`                                                    | Reply text to append                     |
+| `action-call` | `{ "id", "name", "input" }`                                          | The model asks for a host action         |
+| `data`        | `{ "name", "value" }`                                                | Structured app content, see `renderData` |
+| `finish`      | `{ "reason": "stop" \| "actions" \| "error", "message"?, "state"? }` | End of the round                         |
+
+**Not streaming** (`application/json`): the same content at once.
+
+```json
+{
+  "parts": [
+    { "type": "text", "text": "…" },
+    { "type": "action-call", "id": "c1", "name": "ui.navigate", "input": {} }
+  ],
+  "finish": { "reason": "actions" }
+}
+```
+
+After `finish` with `reason: 'actions'`, the chat runs each call through the SDK executor (availability, validation, approval for `requiresConfirmation`), appends an `action` message with the results and sends the history again. A reply allows 8 such rounds. With `reason: 'error'`, `message` is shown to the user. Every round must end with `finish`: a stream that ends without it is shown as failed, and its calls do not run. Calls run only after `reason: 'actions'`.
+
+Every call the chat sends back has a result. A call that did not run (the user pressed Stop, the round limit, an error) gets `ok: false` with the reason.
+
+`state` is optional and opaque. A server that runs its own tools during a reply can put those steps there when it pauses for host actions; the chat stores it on the assistant message and sends it back with the history. A server without its own tools ignores it.
 
 Any other transport fits behind the same interface:
 
@@ -64,12 +94,12 @@ interface ChatBackend {
 
 ### A server, sketched
 
-A route that streams one round. `runModel` stands for your model call: it streams text and, when the model asks for host actions, returns them with whatever your server needs to resume.
+A route that streams one round. `toModelMessages`, `toTools` and `streamModel` stand for your model SDK.
 
 ```ts
 // POST /api/assistant/chat
 export const chat = async (request: Request) => {
-  const { messages, context, continuation, actionResults } = await request.json();
+  const { messages, context } = await request.json();
   const encoder = new TextEncoder();
 
   const body = new ReadableStream({
@@ -78,16 +108,20 @@ export const chat = async (request: Request) => {
         controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
 
       try {
-        // Offer context.capabilities (name, description, JSON Schema) to the model as tools.
-        const result = await runModel({ messages, context, continuation, actionResults }, (delta) =>
-          send('text', { delta }),
+        // action-call parts become tool calls, action messages become tool results,
+        // and context.capabilities (name, description, JSON Schema) become tools.
+        const calls = await streamModel(
+          { messages: toModelMessages(messages), tools: toTools(context?.capabilities) },
+          (text) => send('text-delta', { text }),
         );
 
-        if (result.toolCalls.length) {
-          send('actions', { calls: result.toolCalls, continuation: result.state });
+        for (const call of calls) {
+          send('action-call', { id: call.id, name: call.name, input: call.input });
         }
+
+        send('finish', { reason: calls.length ? 'actions' : 'stop' });
       } catch {
-        send('error', { message: 'The assistant is unavailable.' });
+        send('finish', { reason: 'error', message: 'The assistant is unavailable.' });
       }
 
       controller.close();
@@ -98,7 +132,7 @@ export const chat = async (request: Request) => {
 };
 ```
 
-Each tool call is `{ id, name, input }`, where `name` is a capability name. The next round brings `actionResults` with the same ids.
+Options of `httpBackend`: `url` (string or function), `headers` (object or async function, for example a fresh token), `body` (extra fields per request), `credentials`, `fetch`.
 
 ## 3. Customize
 
@@ -107,8 +141,9 @@ Each tool call is `{ id, name, input }`, where `name` is a capability name. The 
 | Props    | `layout` (`floating` · `inline`), `open` / `defaultOpen` / `onOpenChange`, `subtitle`, `suggestions`, `actionLabels`, `colorScheme` (`light` · `dark` · `auto`), `accentColor` |
 | Labels   | `labels`: every visible string and accessible name, for example `{ title: 'Βοηθός' }`; missing keys keep `DEFAULT_CHAT_LABELS`                                                 |
 | Theme    | `colorScheme` and one brand color; see below                                                                                                                                   |
-| Slots    | `renderMessage` for assistant messages, `components.ApprovalCard`, `components.EmptyState`                                                                                     |
-| Headless | `useChatSession({ backend, getContext, executeAction })` with your own UI                                                                                                      |
+| Slots    | `renderMessage` for assistant messages, `renderData` for `data` parts, `components.ApprovalCard`, `components.EmptyState`                                                      |
+| History  | `initialMessages` and `onMessagesChange` to keep the conversation, for example in `sessionStorage`                                                                             |
+| Headless | `useChatSession({ backend, getContext, executeAction, initialMessages, onMessagesChange })` with your own UI                                                                   |
 
 ### Theme
 
@@ -144,10 +179,38 @@ Assistant messages render as Markdown with `react-markdown`. Raw HTML and images
 ```tsx
 <AssistantChat
   backend={backend}
-  renderMessage={(turn) => <MyMarkdown>{turn.content}</MyMarkdown>}
+  renderMessage={(turn) => <MyMarkdown>{messageText(turn)}</MyMarkdown>}
 />
 ```
 
+### App data
+
+A `data` part carries structured content of your app: proposals, sources, cards. Render each name with `renderData`. The function receives every value of that name in one reply, so related items can be grouped. Names without a renderer are not shown, and the parts stay in the history.
+
+```tsx
+<AssistantChat
+  backend={backend}
+  renderData={{
+    source: (values) => <Sources items={values as Source[]} />,
+    proposal: (values) => <ProposalCard proposals={values as Proposal[]} />,
+  }}
+/>
+```
+
+### Keeping the conversation
+
+Messages are plain JSON. Store them and pass them back:
+
+```tsx
+<AssistantChat
+  backend={backend}
+  initialMessages={JSON.parse(sessionStorage.getItem('chat') ?? '[]')}
+  onMessagesChange={(messages) => sessionStorage.setItem('chat', JSON.stringify(messages))}
+/>
+```
+
+A reply that was still streaming is restored as stopped.
+
 ## What is public
 
-The component and hook props, `labels` keys, the four `--ab-*` tokens above, the `httpSseBackend` request and event format above, and the `ab-*` class names that the custom properties apply to. The internal DOM structure may change in minor releases.
+The component and hook props, `labels` keys, the four `--ab-*` tokens above, the protocol above (version 1: request, events and JSON answer), and the `ab-*` class names that the custom properties apply to. The internal DOM structure may change in minor releases.

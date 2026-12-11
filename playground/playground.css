@@ -36,3 +36,12 @@ fieldset {
   height: 600px;
   margin-top: 24px;
 }
+
+.playground-sources {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  font-size: 13px;
+}

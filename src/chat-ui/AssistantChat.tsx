@@ -20,7 +20,7 @@ import type { ChatBackend } from './backend';
 import { DEFAULT_CHAT_LABELS, type ChatLabels } from './labels';
 import { MessageMarkdown } from './markdown';
 import { CloseIcon, ResetIcon, SendIcon, ShieldIcon, SparkleIcon, StopIcon } from './icons';
-import { useChatSession, type ChatTurn } from './useChatSession';
+import { messageText, useChatSession, type ChatTurn } from './useChatSession';
 
 export interface ApprovalCardProps {
   preview: ActionPreview;
@@ -60,6 +60,15 @@ export interface AssistantChatProps extends Partial<EmbeddedAssistantOptions> {
    * model output is untrusted.
    */
   renderMessage?: (turn: ChatTurn) => ReactNode;
+  /**
+   * Renders `data` parts by name. Each function receives every value of that name in one
+   * assistant message, in order, so related items can be grouped. Unknown names are not shown.
+   */
+  renderData?: Record<string, (values: unknown[], turn: ChatTurn) => ReactNode>;
+  /** A conversation to start from, for example one restored from storage. */
+  initialMessages?: ChatTurn[];
+  /** Called with the whole conversation after every change, for example to store it. */
+  onMessagesChange?: (turns: ChatTurn[]) => void;
   components?: {
     ApprovalCard?: ComponentType<ApprovalCardProps>;
     EmptyState?: ComponentType<EmptyStateProps>;
@@ -135,6 +144,9 @@ export const AssistantChat = ({
   accentColor,
   actionLabels = {},
   renderMessage,
+  renderData = {},
+  initialMessages,
+  onMessagesChange,
   components = {},
   className,
 }: AssistantChatProps) => {
@@ -201,7 +213,22 @@ export const AssistantChat = ({
     backend,
     getContext,
     executeAction: connected ? executeAction : undefined,
+    initialMessages,
+    onMessagesChange,
   });
+
+  // Action results by call id, for the status line under each reply.
+  const results = useMemo(
+    () =>
+      new Map(
+        session.turns.flatMap((turn) =>
+          turn.parts.flatMap((part) =>
+            part.type === 'action-result' ? [[part.id, part] as const] : [],
+          ),
+        ),
+      ),
+    [session.turns],
+  );
 
   useEffect(() => {
     sendRef.current = session.send;
@@ -270,7 +297,7 @@ export const AssistantChat = ({
   const status =
     subtitle ?? (integration.isConnected ? integration.context?.page.title : undefined);
 
-  const streamingText = session.turns.some((turn) => turn.streaming && turn.content);
+  const streamingText = session.turns.some((turn) => turn.streaming && messageText(turn));
 
   const panel = (
     <aside
@@ -331,33 +358,68 @@ export const AssistantChat = ({
           ) : (
             <DefaultEmptyState labels={labels} suggestions={suggestions} onSuggestion={ask} />
           ))}
-        {session.turns.map((turn) => (
-          <div key={turn.id} style={{ display: 'contents' }}>
-            {(turn.content || turn.stopped) && (
-              <div
-                className={['ab-bubble', `ab-${turn.role}`, turn.error && 'ab-error']
-                  .filter(Boolean)
-                  .join(' ')}
-                role={turn.error ? 'alert' : undefined}
-              >
-                {turn.role === 'assistant' && !turn.error
-                  ? (renderMessage?.(turn) ?? <MessageMarkdown content={turn.content} />)
-                  : turn.content}
-                {turn.stopped && <em className="ab-stopped">{labels.stopped}</em>}
-              </div>
-            )}
-            {!!turn.actions?.length && (
-              <ul className="ab-actions" aria-label={labels.actions}>
-                {turn.actions.map((action, index) => (
-                  <li key={`${action.name}-${index}`} className={`ab-action-${action.status}`}>
-                    {ACTION_MARK[action.status]} {actionLabels[action.name] ?? action.name}
-                    {action.error ? `: ${action.error}` : ''}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        ))}
+        {session.turns.map((turn) => {
+          if (turn.role === 'action') {
+            return null;
+          }
+
+          const text = messageText(turn);
+          const calls = turn.parts.flatMap((part) => (part.type === 'action-call' ? [part] : []));
+          const data = new Map<string, unknown[]>();
+
+          for (const part of turn.parts) {
+            if (part.type === 'data' && renderData[part.name]) {
+              data.set(part.name, [...(data.get(part.name) ?? []), part.value]);
+            }
+          }
+
+          return (
+            <div key={turn.id} style={{ display: 'contents' }}>
+              {(text || turn.error || turn.stopped) && (
+                <div
+                  className={['ab-bubble', `ab-${turn.role}`, turn.error && 'ab-error']
+                    .filter(Boolean)
+                    .join(' ')}
+                  role={turn.error ? 'alert' : undefined}
+                >
+                  {turn.error ??
+                    (turn.role === 'assistant'
+                      ? (renderMessage?.(turn) ?? <MessageMarkdown content={text} />)
+                      : text)}
+                  {turn.stopped && <em className="ab-stopped">{labels.stopped}</em>}
+                </div>
+              )}
+              {!!calls.length && (
+                <ul className="ab-actions" aria-label={labels.actions}>
+                  {calls.map((call) => {
+                    const result = results.get(call.id);
+
+                    // Without a result and without a running reply, the call never ran.
+                    const status = result
+                      ? result.ok
+                        ? 'done'
+                        : 'failed'
+                      : session.pending
+                        ? 'running'
+                        : 'failed';
+
+                    return (
+                      <li key={call.id} className={`ab-action-${status}`}>
+                        {ACTION_MARK[status]} {actionLabels[call.name] ?? call.name}
+                        {result && !result.ok ? `: ${result.error}` : ''}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {[...data].map(([name, values]) => (
+                <div key={name} className="ab-data">
+                  {renderData[name](values, turn)}
+                </div>
+              ))}
+            </div>
+          );
+        })}
         {preview && (
           <Approval
             preview={preview}

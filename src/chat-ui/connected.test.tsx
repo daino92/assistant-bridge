@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { connectEmbeddedAssistant } from '@/connections';
 import { createIntegration, type HostIntegration } from '@/create-host-integration';
 
-import { AssistantChat, mockBackend, type ChatActionResult } from '.';
+import { AssistantChat, mockBackend, type ChatMessage } from '.';
 
 // UI tests type and wait on async replies; keep them stable on a loaded machine.
 vi.setConfig({ testTimeout: 15_000 });
@@ -39,21 +39,18 @@ const setup = (layout: 'inline' | 'floating' = 'inline') => {
   integrations.push(integration);
 
   const connection = connectEmbeddedAssistant(integration, {});
-  const results: (ChatActionResult[] | undefined)[] = [];
+  const results: ChatMessage[][] = [];
 
   const backend = mockBackend({
     delayMs: 0,
-    reply: (request) => {
-      results.push(request.actionResults);
+    reply: ({ messages }) => {
+      results.push(messages);
 
-      return request.continuation
+      return messages.at(-1)?.role === 'action'
         ? 'Saved.'
         : [
-            {
-              type: 'actions',
-              calls: [{ id: 'c1', name: 'test.save', input: { value: 'x' } }],
-              continuation: 'resume',
-            },
+            { type: 'action-call', id: 'c1', name: 'test.save', input: { value: 'x' } },
+            { type: 'finish', reason: 'actions' },
           ];
     },
   });
@@ -83,7 +80,10 @@ it('runs an approved action and sends its result in the next round', async () =>
 
   expect(await screen.findByText('Saved.')).toBeTruthy();
   expect(handler).toHaveBeenCalledWith({ value: 'x' }, expect.anything());
-  expect(results[1]).toEqual([{ id: 'c1', ok: true, result: { saved: 'x' } }]);
+  expect(results[1].at(-1)).toEqual({
+    role: 'action',
+    parts: [{ type: 'action-result', id: 'c1', ok: true, output: { saved: 'x' } }],
+  });
   expect(screen.getByText(/Saved draft/).textContent).toContain('✓ Saved draft');
 });
 
@@ -96,7 +96,10 @@ it('reports a declined action to the backend', async () => {
 
   expect(await screen.findByText('Saved.')).toBeTruthy();
   expect(handler).not.toHaveBeenCalled();
-  expect(results[1]).toEqual([{ id: 'c1', ok: false, error: 'The user declined this action' }]);
+  expect(results[1].at(-1)).toEqual({
+    role: 'action',
+    parts: [{ type: 'action-result', id: 'c1', ok: false, error: 'The user declined this action' }],
+  });
 });
 
 it('cancels a pending approval on Stop', async () => {

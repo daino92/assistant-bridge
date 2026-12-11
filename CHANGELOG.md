@@ -9,7 +9,11 @@
   `colorScheme`, an `accentColor` (or `--ab-accent`) brand color and Markdown messages.
   Styles are in `assistant-bridge/chat-ui/styles.css`.
 - `useChatSession` for the same conversation loop with your own UI.
-- Backend adapters `httpSseBackend` (JSON `POST`, Server-Sent Events) and `mockBackend`.
+- A stateless chat protocol (version 1): messages made of parts (text, host action calls and
+  results, app data), streamed as Server-Sent Events or answered as JSON.
+- Backend adapters `httpBackend` and `mockBackend`.
+- `renderData` for app data parts, and `initialMessages` / `onMessagesChange` to keep a
+  conversation.
 
 ### Changed
 

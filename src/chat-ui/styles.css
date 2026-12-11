@@ -314,6 +314,11 @@
   color: var(--_text-muted);
 }
 
+.ab-data {
+  align-self: stretch;
+  min-width: 0;
+}
+
 .ab-action-failed {
   color: var(--_danger);
 }

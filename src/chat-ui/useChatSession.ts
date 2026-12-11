@@ -3,25 +3,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ActionExecutionResult } from '@/chat';
 import type { HostContext } from '@/contracts/public';
 
-import type { ChatActionCall, ChatActionResult, ChatBackend, ChatMessage } from './backend';
+import type { ChatBackend, ChatEvent, ChatMessage, ChatPart } from './backend';
 
-/** A host action a reply ran, and how it ended. */
-export interface ChatTurnAction {
-  name: string;
-  status: 'running' | 'done' | 'failed';
-  error?: string;
-}
-
+/** A message as the chat keeps it: the wire message plus display state. Serializable. */
 export interface ChatTurn extends ChatMessage {
   id: string;
-  /** The reply failed; `content` holds the error message. */
-  error?: boolean;
+  /** The reply failed with this message; failed turns are not sent back to the backend. */
+  error?: string;
   /** The reply is still arriving. */
   streaming?: boolean;
   /** The user stopped the reply before it finished. */
   stopped?: boolean;
-  /** Host actions the reply ran. */
-  actions?: ChatTurnAction[];
 }
 
 export interface UseChatSessionOptions {
@@ -34,6 +26,10 @@ export interface UseChatSessionOptions {
     input: unknown,
     signal: AbortSignal,
   ) => Promise<ActionExecutionResult>;
+  /** A conversation to start from, for example one restored from storage. */
+  initialMessages?: ChatTurn[];
+  /** Called with the whole conversation after every change, for example to store it. */
+  onMessagesChange?: (turns: ChatTurn[]) => void;
   /** Action rounds allowed in one reply. Default 8. */
   maxActionRounds?: number;
   /** Most recent messages sent to the backend. Default 40. */
@@ -56,26 +52,132 @@ const errorText = (result: Exclude<ActionExecutionResult, { status: 'succeeded' 
     ? 'The user declined this action'
     : (result.error.reason?.message ?? result.error.message).slice(0, 500);
 
+/** The text of a message: its text parts, one paragraph each. */
+export const messageText = (message: Pick<ChatMessage, 'parts'>) =>
+  message.parts
+    .flatMap((part) => (part.type === 'text' && part.text ? [part.text] : []))
+    .join('\n\n');
+
+const STOPPED = 'Stopped by the user before it ran';
+const NOT_RUN = 'Not run';
+
+type ActionCall = Extract<ChatPart, { type: 'action-call' }>;
+
+const callsOf = (turn: Pick<ChatMessage, 'parts'> | undefined) =>
+  (turn?.parts ?? []).filter((part): part is ActionCall => part.type === 'action-call');
+
+const notRun = (call: ActionCall, error: string): ChatPart => ({
+  type: 'action-result',
+  id: call.id,
+  ok: false,
+  error,
+});
+
+/**
+ * What the backend receives, always with matching calls and results: no failed turns; an
+ * assistant message with an unanswered call (a reply cut before `finish`) loses its calls and its
+ * `state`; results without a sent call are dropped. The history starts with a user message.
+ */
+const toHistory = (turns: ChatTurn[], maxMessages: number): ChatMessage[] => {
+  const kept = turns.filter((turn) => !turn.error);
+
+  const answered = new Set(
+    kept.flatMap((turn) =>
+      turn.parts.flatMap((part) => (part.type === 'action-result' ? [part.id] : [])),
+    ),
+  );
+
+  const sent = new Set<string>();
+
+  const messages = kept
+    .map(({ role, parts, state }): ChatMessage => {
+      const complete = callsOf({ parts }).every((call) => answered.has(call.id));
+
+      const own = parts.filter((part) => {
+        if (part.type === 'action-call') {
+          if (complete) {
+            sent.add(part.id);
+          }
+
+          return complete;
+        }
+
+        return part.type !== 'action-result' || sent.has(part.id);
+      });
+
+      return { role, parts: own, ...(complete && state !== undefined ? { state } : {}) };
+    })
+    .filter((message) => message.parts.length || message.state !== undefined)
+    .slice(-maxMessages);
+
+  const start = messages.findIndex((message) => message.role === 'user');
+
+  return start === -1 ? [] : messages.slice(start);
+};
+
+/**
+ * A stored conversation may end mid-reply: a streaming turn becomes stopped, and calls of a
+ * finished round that never got results are answered as stopped.
+ */
+const restore = (turns: ChatTurn[] = []): ChatTurn[] => {
+  const answered = new Set(
+    turns.flatMap((turn) =>
+      turn.parts.flatMap((part) => (part.type === 'action-result' ? [part.id] : [])),
+    ),
+  );
+
+  return turns.flatMap((turn): ChatTurn[] => {
+    if (turn.streaming) {
+      return [{ ...turn, streaming: false, stopped: true }];
+    }
+
+    const open = turn.error ? [] : callsOf(turn).filter((call) => !answered.has(call.id));
+
+    return open.length
+      ? [
+          turn,
+          {
+            id: `${turn.id}-stopped`,
+            role: 'action',
+            parts: open.map((call) => notRun(call, STOPPED)),
+          },
+        ]
+      : [turn];
+  });
+};
+
 /** Conversation state and the reply loop, without UI. */
 export const useChatSession = ({
   backend,
   getContext,
   executeAction,
+  initialMessages,
+  onMessagesChange,
   maxActionRounds = 8,
   maxMessages = 40,
 }: UseChatSessionOptions) => {
-  const [turns, setTurns] = useState<ChatTurn[]>([]);
+  const [turns, setTurns] = useState<ChatTurn[]>(() => restore(initialMessages));
   const [pending, setPending] = useState(false);
+  const current = useRef(turns);
   const controller = useRef<AbortController | null>(null);
   const busy = useRef(false);
-  const history = useRef<ChatTurn[]>([]);
   const generation = useRef(0);
+  const changed = useRef(onMessagesChange);
 
   useEffect(() => {
-    history.current = turns;
+    changed.current = onMessagesChange;
+  }, [onMessagesChange]);
+
+  useEffect(() => {
+    changed.current?.(turns);
   }, [turns]);
 
   useEffect(() => () => controller.current?.abort(), []);
+
+  const commit = useCallback((next: ChatTurn[]) => {
+    current.current = next;
+    setTurns(next);
+  }, []);
 
   const send = useCallback(
     (content: string) => {
@@ -92,139 +194,155 @@ export const useChatSession = ({
       busy.current = true;
       setPending(true);
 
-      const userTurn: ChatTurn = { id: crypto.randomUUID(), role: 'user', content: text };
-      const replyId = crypto.randomUUID();
       const abort = new AbortController();
       const started = generation.current;
-
-      const messages: ChatMessage[] = [...history.current, userTurn]
-        .filter((turn) => !turn.error && turn.content.trim())
-        .slice(-maxMessages)
-        .map(({ role, content: body }) => ({ role, content: body }));
+      let replyId = '';
 
       controller.current = abort;
-      setTurns((current) => [...current, userTurn]);
 
-      // Updates the reply in place; it is appended on first use.
       // A reset abandons the reply: later updates are dropped.
-      const updateReply = (change: (turn: ChatTurn) => ChatTurn) =>
-        generation.current === started &&
-        setTurns((current) => {
-          const existing = current.find((turn) => turn.id === replyId);
+      const append = (turn: ChatTurn) => {
+        if (generation.current === started) {
+          commit([...current.current, turn]);
+        }
+      };
 
-          const next = change(
-            existing ?? { id: replyId, role: 'assistant', content: '', streaming: true },
-          );
+      const update = (id: string, change: (turn: ChatTurn) => ChatTurn) => {
+        if (generation.current === started) {
+          commit(current.current.map((turn) => (turn.id === id ? change(turn) : turn)));
+        }
+      };
 
-          return existing
-            ? current.map((turn) => (turn.id === replyId ? next : turn))
-            : [...current, next];
+      const addPart = (id: string, part: ChatPart) =>
+        update(id, (turn) => {
+          const last = turn.parts.at(-1);
+
+          // Consecutive text deltas extend one text part.
+          if (part.type === 'text' && last?.type === 'text') {
+            return {
+              ...turn,
+              parts: [...turn.parts.slice(0, -1), { type: 'text', text: last.text + part.text }],
+            };
+          }
+
+          return { ...turn, parts: [...turn.parts, part] };
         });
 
-      const run = async () => {
-        let content = '';
-        let continuation: unknown;
-        let actionResults: ChatActionResult[] | undefined;
+      append({ id: crypto.randomUUID(), role: 'user', parts: [{ type: 'text', text }] });
 
+      const run = async () => {
         for (let round = 0; ; round++) {
-          let calls: ChatActionCall[] | undefined;
+          replyId = crypto.randomUUID();
+          append({ id: replyId, role: 'assistant', parts: [], streaming: true });
 
           const events = backend.send({
-            messages,
+            messages: toHistory(current.current, maxMessages),
             context: getContext?.(),
-            continuation,
-            actionResults,
             signal: abort.signal,
           });
 
-          // Text of earlier rounds stays; a new round starts a new paragraph.
-          if (round > 0 && content) {
-            content += '\n\n';
-          }
+          let finish: Extract<ChatEvent, { type: 'finish' }> | undefined;
 
           for await (const event of events) {
-            if (event.type === 'text') {
-              content += event.delta;
-              updateReply((turn) => ({ ...turn, content }));
-            } else if (event.type === 'actions') {
-              calls = event.calls;
-              continuation = event.continuation;
+            if (event.type === 'text-delta') {
+              addPart(replyId, { type: 'text', text: event.text });
+            } else if (event.type === 'action-call') {
+              addPart(replyId, {
+                type: 'action-call',
+                id: event.id,
+                name: event.name,
+                input: event.input,
+              });
+            } else if (event.type === 'data') {
+              addPart(replyId, { type: 'data', name: event.name, value: event.value });
             } else {
-              updateReply((turn) => ({
-                ...turn,
-                content: event.message,
-                error: true,
-                streaming: false,
-              }));
-
-              return;
+              finish = event;
+              break;
             }
           }
 
-          content = content.trimEnd();
+          // A stream that ends without `finish` was cut: its calls never run.
+          if (!finish) {
+            throw new Error('The assistant reply ended unexpectedly.');
+          }
 
-          if (!calls?.length || !executeAction || round >= maxActionRounds) {
-            updateReply((turn) => ({ ...turn, content, streaming: false }));
+          const { reason, message, state } = finish;
+
+          update(replyId, (turn) => ({
+            ...turn,
+            streaming: false,
+            ...(state === undefined ? {} : { state }),
+            ...(reason === 'error' ? { error: message ?? 'The assistant request failed.' } : {}),
+          }));
+
+          const calls = callsOf(current.current.find((turn) => turn.id === replyId));
+
+          if (reason !== 'actions' || !calls.length) {
+            return;
+          }
+
+          // From here every call gets a result, so the history always pairs them.
+          const resultsId = crypto.randomUUID();
+
+          append({ id: resultsId, role: 'action', parts: [] });
+
+          if (!executeAction || round >= maxActionRounds) {
+            calls.forEach((call) => addPart(resultsId, notRun(call, NOT_RUN)));
 
             return;
           }
 
-          actionResults = [];
+          let index = 0;
 
-          for (const call of calls) {
-            abort.signal.throwIfAborted();
+          try {
+            for (; index < calls.length; index++) {
+              const call = calls[index];
 
-            let index = -1;
+              abort.signal.throwIfAborted();
 
-            updateReply((turn) => {
-              const actions = [
-                ...(turn.actions ?? []),
-                { name: call.name, status: 'running' as const },
-              ];
+              const outcome = await executeAction(call.name, call.input, abort.signal);
 
-              index = actions.length - 1;
-
-              return { ...turn, actions };
-            });
-
-            const settle = (patch: Partial<ChatTurnAction>) =>
-              updateReply((turn) => ({
-                ...turn,
-                actions: (turn.actions ?? []).map((item, at) =>
-                  at === index ? { ...item, ...patch } : item,
-                ),
-              }));
-
-            const outcome = await executeAction(call.name, call.input, abort.signal);
-
-            if (outcome.status === 'succeeded') {
-              actionResults.push({ id: call.id, ok: true, result: compact(outcome.data) });
-              settle({ status: 'done' });
-            } else {
-              const error = errorText(outcome);
-
-              actionResults.push({ id: call.id, ok: false, error });
-              settle({ status: 'failed', error });
+              addPart(
+                resultsId,
+                outcome.status === 'succeeded'
+                  ? { type: 'action-result', id: call.id, ok: true, output: compact(outcome.data) }
+                  : { type: 'action-result', id: call.id, ok: false, error: errorText(outcome) },
+              );
             }
-          }
 
-          abort.signal.throwIfAborted();
+            abort.signal.throwIfAborted();
+          } catch (cause) {
+            const stopped = abort.signal.aborted;
+
+            const reasonText = stopped
+              ? STOPPED
+              : cause instanceof Error
+                ? cause.message.slice(0, 500)
+                : NOT_RUN;
+
+            calls.slice(index).forEach((call) => addPart(resultsId, notRun(call, reasonText)));
+
+            if (stopped) {
+              update(replyId, (turn) => ({ ...turn, stopped: true }));
+            }
+
+            return;
+          }
         }
       };
 
       void run()
         .catch((cause: unknown) => {
-          if (abort.signal.aborted) {
-            updateReply((turn) => ({ ...turn, streaming: false, stopped: true }));
+          const stopped = abort.signal.aborted;
 
-            return;
-          }
-
-          updateReply((turn) => ({
+          update(replyId, (turn) => ({
             ...turn,
-            content: cause instanceof Error ? cause.message : 'The assistant request failed.',
-            error: true,
             streaming: false,
+            ...(stopped
+              ? { stopped: true }
+              : {
+                  error: cause instanceof Error ? cause.message : 'The assistant request failed.',
+                }),
           }));
         })
         .finally(() => {
@@ -235,7 +353,7 @@ export const useChatSession = ({
           }
         });
     },
-    [backend, getContext, executeAction, maxActionRounds, maxMessages],
+    [backend, getContext, executeAction, maxActionRounds, maxMessages, commit],
   );
 
   const stop = useCallback(() => controller.current?.abort(), []);
@@ -245,10 +363,9 @@ export const useChatSession = ({
     controller.current?.abort();
     controller.current = null;
     busy.current = false;
-    history.current = [];
     setPending(false);
-    setTurns([]);
-  }, []);
+    commit([]);
+  }, [commit]);
 
   return { turns, pending, send, stop, reset };
 };

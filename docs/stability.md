@@ -17,7 +17,7 @@ Only what the package entry points export is public:
 | `assistant-bridge/testing`                 | Host tests (`connectTestAssistant`)                     |
 | `assistant-bridge/transports/message-port` | Communication over an application-supplied private port |
 
-For `/chat-ui`, also the four `--ab-*` theme tokens, the `labels` keys and the `httpSseBackend` wire format (see [Ready chat UI](chat-ui.md#what-is-public)).
+For `/chat-ui`, also the four `--ab-*` theme tokens, the `labels` keys and the chat protocol (version 1) (see [Ready chat UI](chat-ui.md#what-is-public)).
 
 Also public: the documented fields and methods of the returned objects (`HostIntegration`, `AssistantBridgeClient`, `useAssistantHost()`), the error codes and their meaning, and the wire protocol described by `PROTOCOL_VERSION`.
 

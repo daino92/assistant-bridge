@@ -2,7 +2,7 @@ import { StrictMode, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { z } from 'zod';
 
-import { AssistantChat, mockBackend, type ChatEvent } from '@/chat-ui';
+import { AssistantChat, messageText, mockBackend, type ChatEvent, type ChatTurn } from '@/chat-ui';
 import { connectEmbeddedAssistant } from '@/connections';
 import { createIntegration } from '@/create-host-integration';
 
@@ -27,33 +27,69 @@ const connection = connectEmbeddedAssistant(integration, {});
 /** Canned replies, chosen by keywords in the last message. */
 const backend = mockBackend({
   delayMs: 25,
-  reply: ({ messages, continuation, actionResults }): ChatEvent[] | string => {
-    if (continuation) {
-      return actionResults?.[0]?.ok
+  reply: ({ messages }): ChatEvent[] | string => {
+    const last = messages.at(-1);
+
+    if (last?.role === 'action') {
+      const result = last.parts[0];
+
+      return result?.type === 'action-result' && result.ok
         ? 'Done. The entry is published.'
         : 'Okay, I did not publish it.';
     }
 
-    const text = messages.at(-1)?.content.toLowerCase() ?? '';
+    const text = (last ? messageText(last) : '').toLowerCase();
+
+    if (text.includes('source')) {
+      return [
+        { type: 'text-delta', text: 'Here is where that comes from.' },
+        { type: 'data', name: 'source', value: { title: 'Publishing guide', url: '#guide' } },
+        { type: 'data', name: 'source', value: { title: 'Roles and permissions', url: '#roles' } },
+        { type: 'finish', reason: 'stop' },
+      ];
+    }
 
     if (text.includes('publish')) {
       return [
-        { type: 'text', delta: 'I can publish it once you confirm.' },
+        { type: 'text-delta', text: 'I can publish it once you confirm.' },
         {
-          type: 'actions',
-          calls: [{ id: '1', name: 'cms.publishEntry', input: { id: 'home' } }],
-          continuation: 'resume',
+          type: 'action-call',
+          id: crypto.randomUUID(),
+          name: 'cms.publishEntry',
+          input: { id: 'home' },
         },
+        { type: 'finish', reason: 'actions' },
       ];
     }
 
     if (text.includes('error')) {
-      return [{ type: 'error', message: 'The provider is unavailable.' }];
+      return [{ type: 'finish', reason: 'error', message: 'The provider is unavailable.' }];
     }
 
-    return 'This is a **mock** reply. Try:\n\n- “publish home” for an action with approval\n- “error” for a failed reply\n\nAnswers stream word by word, so you can press `Stop`. [Docs](https://github.com/daino92/assistant-bridge)';
+    return 'This is a **mock** reply. Try:\n\n- “publish home” for an action with approval\n- “sources” for app data cards\n- “error” for a failed reply\n\nAnswers stream word by word, so you can press `Stop`. [Docs](https://github.com/daino92/assistant-bridge)';
   },
 });
+
+const STORAGE_KEY = 'chat-ui-playground';
+
+const saved = (): ChatTurn[] | undefined => {
+  try {
+    return JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? 'null') ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const Sources = ({ values }: { values: unknown[] }) => (
+  <div className="playground-sources">
+    <strong>Sources</strong>
+    {(values as { title: string; url: string }[]).map((source) => (
+      <a key={source.url} href={source.url}>
+        {source.title}
+      </a>
+    ))}
+  </div>
+);
 
 const Playground = () => {
   const [layout, setLayout] = useState<'floating' | 'inline'>('floating');
@@ -127,7 +163,10 @@ const Playground = () => {
           onReady={connection.onReady}
           backend={backend}
           labels={labels}
-          suggestions={['Publish home', 'Show me an error', 'What can you do?']}
+          suggestions={['Publish home', 'Show sources', 'Show me an error', 'What can you do?']}
+          renderData={{ source: (values) => <Sources values={values} /> }}
+          initialMessages={saved()}
+          onMessagesChange={(turns) => sessionStorage.setItem(STORAGE_KEY, JSON.stringify(turns))}
           actionLabels={{ 'cms.publishEntry': 'Published entry' }}
         />
       </div>

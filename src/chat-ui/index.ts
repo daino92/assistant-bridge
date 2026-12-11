@@ -14,20 +14,21 @@ export { DEFAULT_CHAT_LABELS, type ChatLabels } from './labels';
 
 export {
   useChatSession,
+  messageText,
   type UseChatSessionOptions,
   type ChatTurn,
-  type ChatTurnAction,
 } from './useChatSession';
 
 export {
-  httpSseBackend,
+  httpBackend,
   mockBackend,
+  CHAT_PROTOCOL_VERSION,
   type ChatBackend,
   type ChatBackendRequest,
   type ChatEvent,
+  type ChatFinishReason,
   type ChatMessage,
-  type ChatActionCall,
-  type ChatActionResult,
-  type HttpSseBackendOptions,
+  type ChatPart,
+  type HttpBackendOptions,
   type MockBackendOptions,
 } from './backend';

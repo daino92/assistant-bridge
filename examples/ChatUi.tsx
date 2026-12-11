@@ -1,9 +1,9 @@
 import type { EmbeddedAssistantOptions } from 'assistant-bridge/chat';
-import { AssistantChat, httpSseBackend } from 'assistant-bridge/chat-ui';
+import { AssistantChat, httpBackend } from 'assistant-bridge/chat-ui';
 import 'assistant-bridge/chat-ui/styles.css';
 
-// The server streams `text`, `actions` and `error` events; see docs/chat-ui.md.
-const backend = httpSseBackend({ url: '/api/assistant/chat', credentials: 'include' });
+// The server answers with the chat protocol (SSE or JSON); see docs/chat-ui.md.
+const backend = httpBackend({ url: '/api/assistant/chat', credentials: 'include' });
 
 // The module a federation host loads, or the component a same-window host renders.
 const Chat = ({ bridge, onReady }: Partial<EmbeddedAssistantOptions>) => (
