@@ -130,7 +130,7 @@ try {
     import assert from 'node:assert/strict';
     import { createRequire } from 'node:module';
     const require = createRequire(import.meta.url);
-    for (const peer of ['react', '@module-federation/runtime']) {
+    for (const peer of ['react', 'react-markdown', '@module-federation/runtime']) {
       assert.throws(() => require.resolve(peer), { code: 'MODULE_NOT_FOUND' });
     }
     const { createHostIntegration } = await import(${packageName});
@@ -157,7 +157,7 @@ try {
     'adapters',
     Object.entries(MANIFEST.peerDependencies).map(([name, range]) => `${name}@${range}`),
     `
-    for (const entry of ['react', 'chat', 'chat/react', 'transports/message-port']) {
+    for (const entry of ['react', 'chat', 'chat/react', 'chat-ui', 'transports/message-port']) {
       await import(${packageName} + '/' + entry);
       console.log(entry + ' import OK');
     }
@@ -167,11 +167,16 @@ try {
   // `/react` must bundle without the optional federation peer installed.
   checkBundle(
     'react-without-federation',
-    [`react@${MANIFEST.peerDependencies.react}`],
+    [
+      `react@${MANIFEST.peerDependencies.react}`,
+      `react-markdown@${MANIFEST.peerDependencies['react-markdown']}`,
+    ],
     `
     import { AssistantHost, useAssistantHost } from ${JSON.stringify(`${MANIFEST.name}/react`)};
     import { useAssistantIntegration } from ${JSON.stringify(`${MANIFEST.name}/chat/react`)};
-    console.log(AssistantHost, useAssistantHost, useAssistantIntegration);
+    import { AssistantChat } from ${JSON.stringify(`${MANIFEST.name}/chat-ui`)};
+    import ${JSON.stringify(`${MANIFEST.name}/chat-ui/styles.css`)};
+    console.log(AssistantHost, useAssistantHost, useAssistantIntegration, AssistantChat);
   `,
   );
 

@@ -12,9 +12,12 @@ Only what the package entry points export is public:
 | `assistant-bridge/react`                   | React hosts (`AssistantHost`)                           |
 | `assistant-bridge/chat`                    | Chats without a framework                               |
 | `assistant-bridge/chat/react`              | React chats (hooks)                                     |
+| `assistant-bridge/chat-ui`                 | Ready React chat, backend adapters (`styles.css`)       |
 | `assistant-bridge/contracts`               | The wire contract: schemas, names, error codes          |
 | `assistant-bridge/testing`                 | Host tests (`connectTestAssistant`)                     |
 | `assistant-bridge/transports/message-port` | Communication over an application-supplied private port |
+
+For `/chat-ui`, also the `--ab-*` theme tokens, the `labels` keys and the chat protocol (version 1) (see [Ready chat UI](chat-ui.md#what-is-public)).
 
 Also public: the documented fields and methods of the returned objects (`HostIntegration`, `AssistantBridgeClient`, `useAssistantHost()`), the error codes and their meaning, and the wire protocol described by `PROTOCOL_VERSION`.
 

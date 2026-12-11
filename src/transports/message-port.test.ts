@@ -19,7 +19,8 @@ afterEach(() => {
     .forEach((dispose) => dispose());
 });
 
-const setup = () => {
+// Only the timeout test needs a short handshake; the others must not fail on a loaded machine.
+const setup = (timeoutMs = 5000) => {
   const handler = vi.fn(({ value }: { value: string }) => ({ value }));
 
   const integration = createHostIntegration({
@@ -39,7 +40,7 @@ const setup = () => {
   const host = connectHostPort(integration, {
     port: channel.port1 as unknown as MessagePort,
     onStatus,
-    timeoutMs: 100,
+    timeoutMs,
   });
 
   cleanups.push(integration.dispose, host.dispose, () => channel.port2.close());
@@ -94,7 +95,7 @@ it('waits for acknowledgement and refuses an incompatible peer', async () => {
 });
 
 it('times out a silent channel and ignores late readiness', async () => {
-  const { host, port, onStatus } = setup();
+  const { host, port, onStatus } = setup(100);
 
   await vi.waitFor(() => expect(onStatus).toHaveBeenLastCalledWith('error'));
   port.postMessage({ type: 'transport.ready', protocolVersion: PROTOCOL_VERSION });

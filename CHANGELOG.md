@@ -1,5 +1,42 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `assistant-bridge/chat-ui`: an optional ready React chat (`AssistantChat`) with streaming,
+  host actions with approval, host commands, a floating or inline layout, light and dark
+  `colorScheme`, an `accentColor` (or `--ab-accent`) brand color and Markdown messages.
+  Styles are in `assistant-bridge/chat-ui/styles.css`.
+- `useChatSession` for the same conversation loop with your own UI.
+- A stateless chat protocol (version 1): messages made of parts (text, host action calls and
+  results, app data), streamed as Server-Sent Events or answered as JSON.
+- Backend adapters `httpBackend` and `mockBackend`.
+- `renderData` for app data parts, and `initialMessages` / `onMessagesChange` to keep a
+  conversation.
+- Behaviour props `autoApprove`, `onFinish`, `onError`, `allowReset`, `allowStop` and
+  `maxInputLength`; floating `position` and `launcher={false}`.
+- Theme tokens `--ab-font-size`, `--ab-surface`, `--ab-bubble-user`, `--ab-bubble-user-text`,
+  `--ab-panel-width`, `--ab-panel-height` and `--ab-offset`.
+- Slots `components.Header`, `components.Composer` and `components.ActionStatus`, `markdown`
+  options for react-markdown, and `avatar`.
+- Accessibility: hidden message authors, action states in words, announced approvals with
+  focus on their buttons, new-tab notes on links, `aria-busy` while streaming, AA contrast for
+  small text, and forced-colors support. New `labels` keys for all of them.
+
+### Changed
+
+- `react-markdown` is now an optional peer dependency, needed only by `assistant-bridge/chat-ui`.
+  Install it next to the package when you use the ready chat.
+- Animated action lines: letter-by-letter fade with a small bounce, a running spinner and a
+  check that pops in, in the new `--ab-success` color; restored lines and reduced motion stay
+  still.
+
+### Changed
+
+- New dependency `react-markdown`, used only by `/chat-ui`.
+- `sideEffects` lists `**/*.css`, so bundlers keep the chat stylesheet import.
+
 ## [1.0.0-rc.2] - 2026-11-25
 
 ### Changed

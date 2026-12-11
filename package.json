@@ -2,7 +2,9 @@
   "name": "assistant-bridge",
   "version": "1.0.0-rc.2",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -20,6 +22,14 @@
       "types": "./dist/chat/react.d.ts",
       "default": "./dist/chat/react.js"
     },
+    "./chat-ui": {
+      "types": "./dist/chat-ui/index.d.ts",
+      "default": "./dist/chat-ui/index.js"
+    },
+    "./chat-ui/styles.css": {
+      "types": "./dist/chat-ui/styles.css.d.ts",
+      "default": "./dist/chat-ui/styles.css"
+    },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "default": "./dist/testing/index.js"
@@ -34,17 +44,19 @@
     }
   },
   "scripts": {
-    "build": "node -e \"for (const p of ['dist','node_modules/.tmp/tsconfig.tsbuildinfo']) require('node:fs').rmSync(p,{recursive:true,force:true})\" && tsc6 -p tsconfig.build.json && node scripts/resolve-build-aliases.mjs",
+    "build": "node -e \"for (const p of ['dist','node_modules/.tmp/tsconfig.tsbuildinfo']) require('node:fs').rmSync(p,{recursive:true,force:true})\" && tsc6 -p tsconfig.build.json && node scripts/resolve-build-aliases.mjs && node -e \"for (const f of ['styles.css','styles.css.d.ts','tokens.css']) require('node:fs').copyFileSync('src/chat-ui/'+f,'dist/chat-ui/'+f)\"",
     "test": "vitest run",
-    "typecheck": "tsc6 -p tsconfig.tests.json",
+    "typecheck": "tsc6 -p tsconfig.tests.json && tsc6 -p tsconfig.playground.json",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepack": "pnpm run build",
-    "package:check": "node scripts/check-package.mjs"
+    "package:check": "node scripts/check-package.mjs",
+    "dev:chat": "vite --config playground/vite.config.ts"
   },
   "peerDependencies": {
-    "react": "^19.3.0"
+    "react": "^19.3.0",
+    "react-markdown": "^10.1.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -64,6 +76,7 @@
     "prettier": "^3.9.10",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
+    "react-markdown": "^10.1.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.71.2",
     "vite": "^8.3.4",
@@ -71,6 +84,9 @@
   },
   "peerDependenciesMeta": {
     "react": {
+      "optional": true
+    },
+    "react-markdown": {
       "optional": true
     }
   },
