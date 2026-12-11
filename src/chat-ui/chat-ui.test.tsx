@@ -558,7 +558,7 @@ describe('AssistantChat', () => {
     );
 
     await actor.type(screen.getByLabelText('Message the assistant'), 'hi{Enter}');
-    expect((await screen.findByTestId('h1')).textContent).toBe('Title raw');
+    await waitFor(() => expect(screen.getByTestId('h1').textContent).toBe('Title raw'));
     expect(document.querySelector('.ab-chat b')).toBeNull();
   });
 
@@ -581,7 +581,14 @@ describe('AssistantChat', () => {
     expect(field.getAttribute('aria-describedby')).toBeTruthy();
     await actor.type(field, 'hi{Enter}');
 
-    const link = await screen.findByRole('link');
+    // The reply streams in chunks: wait for its last part before reading the rest.
+    await waitFor(() =>
+      expect(screen.getByRole('list', { name: 'Actions in the app' }).textContent).toContain(
+        'x.run, Failed',
+      ),
+    );
+
+    const link = screen.getByRole('link');
 
     expect(link.textContent).toBe('docs (opens in a new tab)');
 
