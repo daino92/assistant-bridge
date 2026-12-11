@@ -72,6 +72,29 @@ Next steps:
 
 - [Host quick start](docs/quick-start.md): targets, page data, permissions and embedding the chat.
 - [Chat quick start](docs/chat-quick-start.md): the chat side.
+- [Ready chat UI](docs/chat-ui.md): a ready React chat instead of your own.
+
+## Ready chat UI
+
+No chat yet? `assistant-bridge/chat-ui` is an optional React chat that connects to the host for you. It streams replies, runs host actions with an approval card, answers host commands, and comes with light and dark themes, Markdown and accessible defaults.
+
+```tsx
+import { AssistantChat, httpBackend } from 'assistant-bridge/chat-ui';
+import 'assistant-bridge/chat-ui/styles.css';
+
+const backend = httpBackend({ url: '/api/assistant/chat' });
+
+// Inside the host, with the bridge from connectEmbeddedAssistant or your own loader.
+<AssistantChat bridge={bridge} onReady={onReady} backend={backend} accentColor="#e20074" />;
+```
+
+Your server answers a small stateless protocol, streamed as Server-Sent Events or as one JSON answer, so any model API fits. `mockBackend` answers without a server while you build.
+
+- Layout: a floating launcher and panel, or inline in your page.
+- Customize with props (texts, behaviour, `autoApprove`, events), CSS tokens (`--ab-accent`, `--ab-radius`, sizes, colors) and slots for the header, composer, action lines, approval card and empty state.
+- Keep conversations with `initialMessages` and `onMessagesChange`.
+
+See [Ready chat UI](docs/chat-ui.md) for the protocol, every prop and the theme tokens. To try every prop live, run `pnpm dev:chat` in a checkout of this repository.
 
 ## How it works
 
@@ -102,7 +125,8 @@ Start with these. Most hosts and chats need nothing else.
 │  └─ <a href="docs/core.md#integration-errors">createIntegrationError, ERROR_CODES</a>        (ERROR_CODES: /contracts)
 └─ Chat
    ├─ <a href="docs/chat-quick-start.md">useAssistantIntegration</a>                   (/chat/react)
-   └─ <a href="docs/react.md#action-confirmation-ui">useActionConfirmation</a>                     (/chat/react)
+   ├─ <a href="docs/react.md#action-confirmation-ui">useActionConfirmation</a>                     (/chat/react)
+   └─ <a href="docs/chat-ui.md">AssistantChat, httpBackend, mockBackend</a>    (/chat-ui)
 </pre>
 
 <details>
@@ -135,7 +159,7 @@ Use these only when `AssistantHost` or `useAssistantIntegration` does not fit, f
 
 - [Host quick start](docs/quick-start.md): a React host with `AssistantHost`
 - [Chat quick start](docs/chat-quick-start.md): the chat side of the connection
-- [Ready chat UI](docs/chat-ui.md): `AssistantChat` from `/chat-ui`, backend adapters and theming
+- [Ready chat UI](docs/chat-ui.md): `AssistantChat` from `/chat-ui`, its server protocol, props, slots and theming
 - [Existing chat](docs/existing-chat.md): adapting a chat that has its own backend protocol
 - [Testing a host](docs/testing.md): `connectTestAssistant` for host tests
 - [API stability](docs/stability.md): what is public and what may change
