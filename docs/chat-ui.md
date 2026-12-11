@@ -170,7 +170,7 @@ The same tokens work in CSS, on `:root`, any ancestor or the chat:
 }
 ```
 
-Properties named `--_*` are internal and may change.
+Properties named `--_*` are internal and may change. All tokens are defined in `src/chat-ui/tokens.css`, which `styles.css` imports.
 
 ### Messages
 
