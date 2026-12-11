@@ -168,6 +168,7 @@ Each slot replaces one part and receives what the default uses (`HeaderProps`, `
 - An approval request is announced (`labels.approvalNeeded`), and keyboard focus inside the chat moves to its buttons.
 - Links say they open in a new tab (`labels.opensInNewTab`); the disclaimer describes the message field.
 - Escape closes the floating panel and returns focus to the launcher or to where it was; a closed panel is `inert`.
+- Action lines that appear during the visit animate: the line fades in, its text letter by letter with a small bounce, a spinner while running and a check that pops in when done. Lines restored with `initialMessages` do not animate, and `prefers-reduced-motion` turns all of it off. A custom `ActionStatus` gets `live` to do the same.
 - Text meets WCAG AA contrast in both schemes; `prefers-reduced-motion` and forced colors are respected.
 
 Every accessible name is a `labels` key, so translating `labels` translates them too.
@@ -184,19 +185,20 @@ Most hosts set one color. The hover and soft shades (user bubbles, the header ma
 
 The same tokens work in CSS, on `:root`, any ancestor or the chat:
 
-| Token                   | Default     | What it changes                                         |
-| ----------------------- | ----------- | ------------------------------------------------------- |
-| `--ab-accent`           | `#2563eb`   | Buttons, launcher, focus, links, user bubbles           |
-| `--ab-accent-contrast`  | `#ffffff`   | Text and icons on the accent; set it for a light accent |
-| `--ab-radius`           | `16px`      | Corner radius of the panel; smaller radii follow        |
-| `--ab-z-index`          | `1200`      | Stacking of the floating panel and launcher             |
-| `--ab-font-size`        | `13.5px`    | Base text size; the other sizes scale with it           |
-| `--ab-surface`          | `#ffffff`   | Panel background, in light and dark (dark `#131316`)    |
-| `--ab-bubble-user`      | soft accent | Background of the user's messages                       |
-| `--ab-bubble-user-text` | text color  | Text of the user's messages                             |
-| `--ab-panel-width`      | `400px`     | Floating panel width, capped to the viewport            |
-| `--ab-panel-height`     | `640px`     | Floating panel height, capped to the viewport           |
-| `--ab-offset`           | `24px`      | Floating distance from the viewport edges               |
+| Token                   | Default                    | What it changes                                         |
+| ----------------------- | -------------------------- | ------------------------------------------------------- |
+| `--ab-accent`           | `#2563eb`                  | Buttons, launcher, focus, links, user bubbles           |
+| `--ab-accent-contrast`  | `#ffffff`                  | Text and icons on the accent; set it for a light accent |
+| `--ab-radius`           | `16px`                     | Corner radius of the panel; smaller radii follow        |
+| `--ab-z-index`          | `1200`                     | Stacking of the floating panel and launcher             |
+| `--ab-success`          | `#15803d` (dark `#4ade80`) | Mark of finished actions                                |
+| `--ab-font-size`        | `13.5px`                   | Base text size; the other sizes scale with it           |
+| `--ab-surface`          | `#ffffff`                  | Panel background, in light and dark (dark `#131316`)    |
+| `--ab-bubble-user`      | soft accent                | Background of the user's messages                       |
+| `--ab-bubble-user-text` | text color                 | Text of the user's messages                             |
+| `--ab-panel-width`      | `400px`                    | Floating panel width, capped to the viewport            |
+| `--ab-panel-height`     | `640px`                    | Floating panel height, capped to the viewport           |
+| `--ab-offset`           | `24px`                     | Floating distance from the viewport edges               |
 
 ```css
 :root {

@@ -77,6 +77,8 @@ export interface ActionStatusProps {
   status: ActionStatus;
   /** Why it failed, when the host or the user said so. */
   error?: string;
+  /** True for a line that appeared in this visit; false for one restored from history. */
+  live: boolean;
 }
 
 export interface AssistantChatProps extends Partial<EmbeddedAssistantOptions> {
@@ -150,7 +152,7 @@ export interface AssistantChatProps extends Partial<EmbeddedAssistantOptions> {
   className?: string;
 }
 
-const ACTION_MARK = { running: '…', done: '✓', failed: '✕' } as const;
+const ACTION_MARK = { running: '', done: '✓', failed: '✕' } as const;
 
 /** Yes or no for a protected action; nothing runs until the user answers. */
 export const ApprovalCard = ({ preview, labels, onApprove, onReject }: ApprovalCardProps) => {
@@ -303,10 +305,26 @@ const STATUS_LABEL = {
   failed: 'actionFailed',
 } as const satisfies Record<ActionStatus, keyof ChatLabels>;
 
-const DefaultActionStatus = ({ labels, label, status, error }: ActionStatusProps) => (
-  <li className={`ab-action-${status}`}>
-    <span aria-hidden="true">{ACTION_MARK[status]} </span>
-    {label}
+/** Each letter fades in and bounces after the one before; the whole text stays for readers. */
+const Letters = ({ text }: { text: string }) => (
+  <>
+    <span className="ab-letters" aria-hidden="true">
+      {Array.from(text).map((letter, index) => (
+        <span key={index} style={{ '--_i': Math.min(index, 30) } as CSSProperties}>
+          {letter}
+        </span>
+      ))}
+    </span>
+    <span className="ab-sr-only">{text}</span>
+  </>
+);
+
+const DefaultActionStatus = ({ labels, label, status, error, live }: ActionStatusProps) => (
+  <li className={`ab-action ab-action-${status}`} data-live={live || undefined}>
+    <span className="ab-action-mark" aria-hidden="true">
+      {ACTION_MARK[status]}
+    </span>
+    {live ? <Letters text={label} /> : label}
     <span className="ab-sr-only">, {labels[STATUS_LABEL[status]]}</span>
     {error ? `: ${error}` : ''}
   </li>
@@ -424,6 +442,15 @@ export const AssistantChat = ({
     [connected, confirm],
   );
 
+  // Calls of a restored conversation appear without animation.
+  const restoredCalls = useRef<Set<string> | null>(null);
+
+  restoredCalls.current ??= new Set(
+    (initialMessages ?? []).flatMap((turn) =>
+      turn.parts.flatMap((part) => (part.type === 'action-call' ? [part.id] : [])),
+    ),
+  );
+
   const session = useChatSession({
     backend,
     getContext,
@@ -510,6 +537,7 @@ export const AssistantChat = ({
   const Header = components.Header ?? DefaultHeader;
   const Composer = components.Composer ?? DefaultComposer;
   const ActionLine = components.ActionStatus ?? DefaultActionStatus;
+  const restored = restoredCalls.current;
   const confirmation = integration.confirmation;
 
   const preview = confirmation
@@ -618,6 +646,7 @@ export const AssistantChat = ({
                         label={actionLabels[call.name] ?? call.name}
                         status={status}
                         error={result && !result.ok ? result.error : undefined}
+                        live={!restored.has(call.id)}
                       />
                     );
                   })}

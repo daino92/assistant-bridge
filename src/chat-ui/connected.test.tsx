@@ -88,7 +88,12 @@ it('runs an approved action and sends its result in the next round', async () =>
     role: 'action',
     parts: [{ type: 'action-result', id: 'c1', ok: true, output: { saved: 'x' } }],
   });
-  expect(screen.getByText(/Saved draft/).textContent).toContain('✓ Saved draft');
+
+  const line = screen.getByRole('list', { name: 'Actions in the app' }).querySelector('li')!;
+
+  expect(line.querySelector('.ab-action-mark')?.textContent).toBe('✓');
+  expect(line.getAttribute('data-live')).toBe('true');
+  expect(line.textContent).toContain('Saved draft, Done');
 });
 
 it('reports a declined action to the backend', async () => {

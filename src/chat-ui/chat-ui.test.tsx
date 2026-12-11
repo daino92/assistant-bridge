@@ -592,4 +592,30 @@ describe('AssistantChat', () => {
     );
     expect(screen.getByRole('log').getAttribute('aria-busy')).toBe('false');
   });
+
+  it('animates only action lines that appear live', () => {
+    const initialMessages: ChatTurn[] = [
+      { id: 'u', role: 'user', parts: [{ type: 'text', text: 'go' }] },
+      {
+        id: 'a',
+        role: 'assistant',
+        parts: [{ type: 'action-call', id: 'old', name: 'x.run', input: {} }],
+      },
+      {
+        id: 'r',
+        role: 'action',
+        parts: [{ type: 'action-result', id: 'old', ok: true, output: null }],
+      },
+    ];
+
+    render(
+      <AssistantChat layout="inline" backend={mockBackend()} initialMessages={initialMessages} />,
+    );
+
+    const line = screen.getByRole('list', { name: 'Actions in the app' }).querySelector('li')!;
+
+    expect(line.hasAttribute('data-live')).toBe(false);
+    expect(line.querySelector('.ab-letters')).toBeNull();
+    expect(line.textContent).toBe('✓x.run, Done');
+  });
 });

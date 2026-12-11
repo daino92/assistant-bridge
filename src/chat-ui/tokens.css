@@ -6,6 +6,7 @@
  *   --ab-accent-contrast  text and icons on the accent (default white)
  *   --ab-radius           corner radius of the panel (smaller radii are derived)
  *   --ab-z-index          stacking of the floating panel and launcher
+ *   --ab-success          color of finished actions (default green)
  *   --ab-font-size        base text size (default 13.5px); other sizes scale with it
  *   --ab-surface          panel background (applies to light and dark)
  *   --ab-bubble-user      background of the user's messages (default: a soft accent shade)
@@ -36,6 +37,7 @@
   --_text-muted: #71717a;
   --_text-subtle: #a1a1aa;
   --_danger: #dc2626;
+  --_success: var(--ab-success, #15803d);
   --_shadow: 0 8px 24px rgb(0 0 0 / 0.12);
   --_accent-strong: color-mix(in oklab, var(--_accent) 85%, black);
   --_accent-soft: color-mix(in oklab, var(--_accent) 12%, var(--_surface));
@@ -62,6 +64,7 @@
   --_text-muted: #8b8b94;
   --_text-subtle: #6e6e78;
   --_danger: #f87171;
+  --_success: var(--ab-success, #4ade80);
   --_shadow: 0 8px 24px rgb(0 0 0 / 0.5);
   --_accent-strong: color-mix(in oklab, var(--_accent) 75%, white);
   --_accent-soft: color-mix(in oklab, var(--_accent) 22%, var(--_surface));
@@ -79,6 +82,7 @@
     --_text-muted: #8b8b94;
     --_text-subtle: #6e6e78;
     --_danger: #f87171;
+    --_success: var(--ab-success, #4ade80);
     --_shadow: 0 8px 24px rgb(0 0 0 / 0.5);
     --_accent-strong: color-mix(in oklab, var(--_accent) 75%, white);
     --_accent-soft: color-mix(in oklab, var(--_accent) 22%, var(--_surface));
