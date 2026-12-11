@@ -46,7 +46,7 @@
   "scripts": {
     "build": "node -e \"for (const p of ['dist','node_modules/.tmp/tsconfig.tsbuildinfo']) require('node:fs').rmSync(p,{recursive:true,force:true})\" && tsc6 -p tsconfig.build.json && node scripts/resolve-build-aliases.mjs && node -e \"for (const f of ['styles.css','styles.css.d.ts','tokens.css']) require('node:fs').copyFileSync('src/chat-ui/'+f,'dist/chat-ui/'+f)\"",
     "test": "vitest run",
-    "typecheck": "tsc6 -p tsconfig.tests.json",
+    "typecheck": "tsc6 -p tsconfig.tests.json && tsc6 -p tsconfig.playground.json",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -55,7 +55,8 @@
     "dev:chat": "vite --config playground/vite.config.ts"
   },
   "peerDependencies": {
-    "react": "^19.3.0"
+    "react": "^19.3.0",
+    "react-markdown": "^10.1.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -75,6 +76,7 @@
     "prettier": "^3.9.10",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
+    "react-markdown": "^10.1.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.71.2",
     "vite": "^8.3.4",
@@ -83,10 +85,12 @@
   "peerDependenciesMeta": {
     "react": {
       "optional": true
+    },
+    "react-markdown": {
+      "optional": true
     }
   },
   "dependencies": {
-    "react-markdown": "^10.1.0",
     "zod": "^4.6.6"
   },
   "description": "Typed communication contracts and runtime between a host application and an AI assistant, with optional React and MessagePort adapters.",

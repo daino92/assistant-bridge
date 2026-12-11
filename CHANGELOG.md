@@ -23,6 +23,11 @@
 - Accessibility: hidden message authors, action states in words, announced approvals with
   focus on their buttons, new-tab notes on links, `aria-busy` while streaming, AA contrast for
   small text, and forced-colors support. New `labels` keys for all of them.
+
+### Changed
+
+- `react-markdown` is now an optional peer dependency, needed only by `assistant-bridge/chat-ui`.
+  Install it next to the package when you use the ready chat.
 - Animated action lines: letter-by-letter fade with a small bounce, a running spinner and a
   check that pops in, in the new `--ab-success` color; restored lines and reduced motion stay
   still.

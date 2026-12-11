@@ -6,10 +6,12 @@ The core entries stay headless: nothing loads UI code unless you import `/chat-u
 
 ## Quick start
 
-1. Install the package. React 19 is a peer dependency of `/chat-ui`:
+1. Install the package. `/chat-ui` needs React 19 and `react-markdown` 10 as peer dependencies.
+   They are optional for the rest of the package, so apps that do not use the ready chat do not
+   install them:
 
    ```bash
-   pnpm add assistant-bridge react react-dom
+   pnpm add assistant-bridge react react-dom react-markdown
    ```
 
 2. Load the styles once, for example in your app entry:
